@@ -80,6 +80,9 @@ services:
       WEATHER_ENABLED: ${WEATHER_ENABLED:-true}
       # Tìm địa điểm chi tiết qua Photon/OpenStreetMap; đặt rỗng trong .env.prod = chỉ dùng Open-Meteo
       WEATHER_PHOTON_URL: ${WEATHER_PHOTON_URL-https://photon.komoot.io/api/}
+      # Chat nhóm qua WebSocket /ws/chat (nginx trên host cần block location /ws/ có Upgrade)
+      CHAT_ENABLED: ${CHAT_ENABLED:-true}
+      CHAT_MAX_CONNECTIONS: ${CHAT_MAX_CONNECTIONS:-300}
       JAVA_OPTS: ${JAVA_OPTS:--Xmx384m -XX:+UseSerialGC}
     depends_on:
       mysql:

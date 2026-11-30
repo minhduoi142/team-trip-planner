@@ -13,6 +13,19 @@ export const SHARE_BASE_URL = (
   import.meta.env.VITE_SHARE_BASE_URL || new URL(API_BASE_URL, window.location.origin).origin
 ).replace(/\/$/, '')
 
+/**
+ * WebSocket của chat (docs/sdd-trip-chat.md). Mặc định suy từ API_BASE_URL: "https://x/api/v1" → "wss://x/ws/chat"
+ * (đường dẫn tương đối như "/api/v1" thì theo origin hiện tại).
+ */
+export const CHAT_WS_URL = (() => {
+  const explicit = (import.meta.env.VITE_WS_URL ?? '').trim()
+  if (explicit) return explicit
+  const api = new URL(API_BASE_URL, window.location.origin)
+  const protocol = api.protocol === 'https:' ? 'wss:' : 'ws:'
+  const base = api.pathname.replace(/\/api\/v1\/?$/, '').replace(/\/$/, '')
+  return `${protocol}//${api.host}${base}/ws/chat`
+})()
+
 /** Liên hệ ở landing: mở thẳng Zalo / Gmail, không qua backend. */
 export const CONTACT_EMAIL = (import.meta.env.VITE_CONTACT_EMAIL ?? '').trim() || 'minhduoi142006@gmail.com'
 const CONTACT_ZALO_PHONE = (import.meta.env.VITE_CONTACT_ZALO ?? '').replace(/\D/g, '')

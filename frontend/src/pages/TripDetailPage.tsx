@@ -15,6 +15,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { AlbumTab } from '@/components/album/AlbumTab'
 import { AvailabilityTab } from '@/components/availability/AvailabilityTab'
+import { ChatTab } from '@/components/chat/ChatTab'
 import { PrepareTab } from '@/components/checklist/PrepareTab'
 import { ExpensesTab } from '@/components/expenses/ExpensesTab'
 import { RoomsTab } from '@/components/rooms/RoomsTab'
@@ -35,6 +36,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/auth/useAuth'
+import { useChatUnread } from '@/hooks/useChat'
 import { useSetTripMute, useTripMute } from '@/hooks/useNotificationSettings'
 import { useDeleteTrip, useTrip, useUpdateTrip } from '@/hooks/useTrips'
 import { getErrorCode, getErrorMessage } from '@/lib/api'
@@ -44,7 +46,7 @@ import { roleAtLeast } from '@/lib/labels'
 import type { TripRequest } from '@/types/trip'
 
 /** Giá trị tab hợp lệ cho ?tab= (link trong email mở thẳng đúng tab). */
-const TAB_VALUES = ['overview', 'availability', 'itinerary', 'polls', 'checklist', 'expenses', 'rooms', 'album']
+const TAB_VALUES = ['overview', 'chat', 'availability', 'itinerary', 'polls', 'checklist', 'expenses', 'rooms', 'album']
 
 export function TripDetailPage() {
   const { tripId: tripIdParam } = useParams()
@@ -59,6 +61,9 @@ export function TripDetailPage() {
   const [params, setParams] = useSearchParams()
   const tabParam = params.get('tab')
   const tab = tabParam && TAB_VALUES.includes(tabParam) ? tabParam : 'overview'
+  // Chấm số tin chưa đọc trên tab Chat (khi đang mở tab Chat thì không hỏi: ChatTab tự đánh dấu đã đọc)
+  const chatUnread = useChatUnread(tripId, Number.isFinite(tripId) && tab !== 'chat')
+  const unreadCount = chatUnread.data?.unreadCount ?? 0
   const changeTab = (value: string) =>
     setParams(
       (prev) => {
@@ -220,6 +225,17 @@ export function TripDetailPage() {
               className="h-auto border border-border/60 bg-card p-1.5 shadow-overlay *:data-[slot=tabs-trigger]:min-h-11"
             >
               <TabsTrigger value="overview">Tổng quan</TabsTrigger>
+              <TabsTrigger value="chat" className="gap-1.5">
+                Chat
+                {tab !== 'chat' && unreadCount > 0 && (
+                  <span
+                    className="grid h-5 min-w-5 place-items-center rounded-full bg-primary-strong px-1.5 text-2xs font-semibold text-primary-foreground"
+                    aria-label={`${unreadCount} tin chưa đọc`}
+                  >
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+              </TabsTrigger>
               <TabsTrigger value="availability">Lịch rảnh</TabsTrigger>
               <TabsTrigger value="itinerary">Lịch trình</TabsTrigger>
               <TabsTrigger value="polls">Ý tưởng</TabsTrigger>
@@ -257,6 +273,10 @@ export function TripDetailPage() {
               />
             )}
           </div>
+        </TabsContent>
+
+        <TabsContent value="chat" className="mt-4">
+          {user && <ChatTab tripId={data.id} myUserId={user.id} isOwner={isOwner} />}
         </TabsContent>
 
         <TabsContent value="availability" className="mt-4">

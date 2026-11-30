@@ -104,6 +104,13 @@ app:
     max-entries: 300
     connect-timeout-ms: 2000
     read-timeout-ms: 3000
+  # Chat nhóm trong chuyến (docs/sdd-trip-chat.md): WebSocket STOMP, broker trong bộ nhớ (chỉ 1 instance backend)
+  chat:
+    enabled: ${CHAT_ENABLED:true}
+    max-connections: ${CHAT_MAX_CONNECTIONS:300}
+    max-connections-per-user: ${CHAT_MAX_CONNECTIONS_PER_USER:5}
+    edit-window-minutes: ${CHAT_EDIT_WINDOW_MINUTES:15}
+    link-preview-enabled: ${CHAT_LINK_PREVIEW_ENABLED:true}
   seed:
     # Chỉ bật ở local để tạo tài khoản + chuyến đi mẫu (DevDataSeeder). KHÔNG bật trên production.
     enabled: ${APP_SEED_ENABLED:false}

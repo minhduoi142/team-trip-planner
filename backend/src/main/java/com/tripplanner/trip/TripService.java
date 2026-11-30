@@ -49,6 +49,7 @@ public class TripService {
     private final SettlementRepository settlementRepository;
     private final TripFundRepository fundRepository;
     private final DocumentService documentService;
+    private final com.tripplanner.chat.ChatImageService chatImageService;
     private final TripAccessService accessService;
     private final InviteCodeGenerator inviteCodeGenerator;
     private final UserService userService;
@@ -115,6 +116,7 @@ public class TripService {
         // settlements, expenses (shares tự xóa theo), checklist. Polls/options/votes, trip_days → lịch trình/màu
         // và lịch rảnh tự xóa theo bằng CASCADE ở DB.
         documentService.deleteFilesOfTripAfterCommit(tripId);   // giấy tờ: dòng CASCADE, file riêng tư xóa tay
+        chatImageService.deleteFilesOfTripAfterCommit(tripId);  // ảnh chat (V17): như giấy tờ
         settlementRepository.deleteAllByTripId(tripId);
         expenseRepository.deleteAllByTripId(tripId);
         fundRepository.deleteByTripId(tripId);   // quỹ chung: FK tổ hợp tới thủ quỹ (V14)

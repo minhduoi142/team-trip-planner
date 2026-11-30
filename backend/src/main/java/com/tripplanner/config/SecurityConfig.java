@@ -63,6 +63,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/trips/invite/*").permitAll()
                         // Trang xem trước khi share link (Open Graph) + ảnh bìa: public
                         .requestMatchers(HttpMethod.GET, "/share/**").permitAll()
+                        // Bắt tay WebSocket của chat: trình duyệt không gắn được header Authorization ở bước này.
+                        // Origin được kiểm khi bắt tay, JWT được kiểm ở khung STOMP CONNECT (chat.ChatChannelInterceptor)
+                        .requestMatchers("/ws/**").permitAll()
                         .requestMatchers("/actuator/health", "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs/**", "/error").permitAll()
                         .anyRequest().authenticated())

@@ -28,6 +28,15 @@ public interface StorageService {
     /** Xóa object riêng tư; không có thì thôi. */
     void deletePrivate(String objectKey);
 
+    /** Object riêng tư có tồn tại không (kho lỗi → false). */
+    boolean existsPrivate(String objectKey);
+
+    /** Liệt kê object riêng tư theo tiền tố (dọn ảnh chat tải lên mà không gửi). Kho lỗi → danh sách rỗng. */
+    java.util.List<ObjectInfo> listPrivate(String prefix);
+
+    record ObjectInfo(String key, java.time.Instant lastModified) {
+    }
+
     record StoredObject(byte[] content, String contentType) {
     }
 }

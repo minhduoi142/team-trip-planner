@@ -46,6 +46,10 @@ public abstract class IntegrationTest {
     @MockitoBean
     protected WeatherProvider weatherProvider;
 
+    /** Không tải link thật trong test (docs/sdd-trip-chat.md 5.2). */
+    @MockitoBean
+    protected com.tripplanner.chat.link.LinkPreviewSource linkPreviewSource;
+
     @BeforeEach
     void cleanDatabase() {
         jdbc.update("DELETE FROM trip_proposals");  // proposal_votes CASCADE
@@ -63,6 +67,8 @@ public abstract class IntegrationTest {
         jdbc.update("DELETE FROM packing_items");
         jdbc.update("DELETE FROM trip_funds");
         jdbc.update("DELETE FROM trip_documents");
+        jdbc.update("DELETE FROM trip_messages");   // trip_chat_reads cascade theo trip_members, ảnh CASCADE
+        jdbc.update("DELETE FROM link_previews");
         jdbc.update("DELETE FROM trip_members");
         jdbc.update("DELETE FROM trips");
         jdbc.update("DELETE FROM users");

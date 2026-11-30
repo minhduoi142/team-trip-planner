@@ -117,6 +117,39 @@ public class MinioStorageService implements StorageService {
         }
     }
 
+    @Override
+    public boolean existsPrivate(String objectKey) {
+        if (client == null) {
+            return false;
+        }
+        try {
+            client.statObject(io.minio.StatObjectArgs.builder().bucket(config.privateBucket()).object(objectKey).build());
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @Override
+    public java.util.List<ObjectInfo> listPrivate(String prefix) {
+        if (client == null) {
+            return java.util.List.of();
+        }
+        java.util.List<ObjectInfo> out = new java.util.ArrayList<>();
+        try {
+            for (io.minio.Result<io.minio.messages.Item> r : client.listObjects(io.minio.ListObjectsArgs.builder()
+                    .bucket(config.privateBucket()).prefix(prefix).recursive(true).build())) {
+                io.minio.messages.Item item = r.get();
+                if (!item.isDir()) {
+                    out.add(new ObjectInfo(item.objectName(), item.lastModified().toInstant()));
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Liệt kê kho riêng tư thất bại (prefix={}): {}", prefix, e.getMessage());
+        }
+        return out;
+    }
+
     private MinioClient requireClient() {
         if (client == null) {
             throw new BusinessException(ErrorCode.STORAGE_UNAVAILABLE, "Máy chủ chưa cấu hình kho lưu file");

@@ -34,6 +34,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final GoogleTokenVerifier googleTokenVerifier;
     private final RefreshTokenService refreshTokenService;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     /** Kết quả đăng nhập: body trả cho FE + refresh token để controller đặt vào cookie HttpOnly. */
     public record AuthSession(AuthResponse body, IssuedRefreshToken refreshToken) {
@@ -123,6 +124,7 @@ public class AuthService {
     /** Đăng xuất mọi thiết bị của user. */
     public void logoutAll(Long userId) {
         refreshTokenService.revokeAll(userId);
+        events.publishEvent(new UserLoggedOutAll(userId));   // chat đóng mọi phiên WebSocket của người này
     }
 
     private AuthSession newSession(User user, String userAgent) {

@@ -54,6 +54,7 @@ public enum ErrorCode {
     PROPOSAL_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy đề xuất"),
     PACKING_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy món này"),
     DOCUMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy giấy tờ"),
+    MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy tin nhắn"),
 
     CONFLICT(HttpStatus.CONFLICT, "Dữ liệu bị trùng hoặc xung đột, vui lòng thử lại"),
     USERNAME_TAKEN(HttpStatus.CONFLICT, "Tên đăng nhập đã có người dùng"),
@@ -72,6 +73,7 @@ public enum ErrorCode {
     PROPOSAL_ALREADY_SCHEDULED(HttpStatus.CONFLICT, "Đề xuất này đã được đưa vào lịch trình"),
     FUND_IN_USE(HttpStatus.CONFLICT, "Quỹ đã có người nộp hoặc đã chi, không đổi thủ quỹ hay tắt quỹ được nữa"),
     MEMBER_IS_TREASURER(HttpStatus.CONFLICT, "Người này đang giữ quỹ chung. Đổi thủ quỹ hoặc tắt quỹ trước"),
+    MESSAGE_EDIT_EXPIRED(HttpStatus.CONFLICT, "Chỉ sửa được tin trong 15 phút sau khi gửi"),
     GOOGLE_ALREADY_LINKED(HttpStatus.CONFLICT, "Tài khoản Google này đã gắn với một tài khoản khác trong hệ thống"),
     GOOGLE_UNLINK_NOT_ALLOWED(HttpStatus.CONFLICT, "Tài khoản chỉ đăng nhập bằng Google nên không hủy liên kết được"),
     MEMBER_HAS_EXPENSES(HttpStatus.CONFLICT, "Thành viên còn khoản chi hoặc thanh toán trong chuyến, hãy xử lý xong trước"),
@@ -80,6 +82,7 @@ public enum ErrorCode {
     EMAIL_VERIFICATION_LIMIT(HttpStatus.TOO_MANY_REQUESTS,
             "Bạn đã gửi quá nhiều email xác minh hôm nay, hãy thử lại vào ngày mai"),
     TEST_EMAIL_COOLDOWN(HttpStatus.TOO_MANY_REQUESTS, "Vui lòng đợi 1 phút trước khi gửi thử lại"),
+    CHAT_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Bạn gửi nhanh quá, chờ vài giây nhé"),
 
     FILE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "Ảnh quá lớn, tối đa 10 MB"),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP"),

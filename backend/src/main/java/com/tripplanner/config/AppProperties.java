@@ -10,7 +10,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 public record AppProperties(Jwt jwt, Auth auth, Google google, Cors cors, String timezone, Storage storage,
                             String frontendUrl, String publicBaseUrl, Mail mail, Notifications notifications,
-                            Weather weather) {
+                            Weather weather, Chat chat) {
+
+    /**
+     * Chat nhóm (docs/sdd-trip-chat.md). Giới hạn kết nối WebSocket để giữ RAM trên VPS nhỏ; quá giới hạn thì
+     * client tự chuyển sang hỏi định kỳ qua REST.
+     */
+    public record Chat(boolean enabled, int maxConnections, int maxConnectionsPerUser, int editWindowMinutes,
+                       boolean linkPreviewEnabled) {
+    }
 
     /** Người gửi email. {@code from} trống thì dùng {@code spring.mail.username}. */
     public record Mail(String from, String fromName) {

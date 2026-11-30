@@ -23,6 +23,9 @@ export const tripKeys = {
   packing: (tripId: number) => [...tripKeys.detail(tripId), 'packing'] as const,
   /** Ví giấy tờ (giấy tờ chung + giấy tờ riêng của mình) */
   documents: (tripId: number) => [...tripKeys.detail(tripId), 'documents'] as const,
+  /** Chat: lịch sử (infinite query) + số chưa đọc. Không poll: tin mới đến qua WebSocket */
+  chat: (tripId: number) => [...tripKeys.detail(tripId), 'chat'] as const,
+  chatUnread: (tripId: number) => [...tripKeys.detail(tripId), 'chat-unread'] as const,
   invite: (code: string) => ['invite', code.toUpperCase()] as const,
 }
 
