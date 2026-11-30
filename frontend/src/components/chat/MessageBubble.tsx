@@ -51,7 +51,14 @@ export function MessageBubble({ message, mine, canEdit, canDelete, continued, on
   const hasMenu = !message.deleted
 
   return (
-    <div className={cn('group flex items-start gap-2', mine && 'flex-row-reverse', continued ? 'mt-0.5' : 'mt-3')}>
+    <div
+      data-message-id={message.id}
+      className={cn(
+        'group flex items-start gap-2 rounded-item transition-colors duration-500',
+        mine && 'flex-row-reverse',
+        continued ? 'mt-0.5' : 'mt-3',
+      )}
+    >
       {!mine && (
         <div className="w-8 shrink-0 pt-5">
           {!continued && (

@@ -15,6 +15,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { AlbumTab } from '@/components/album/AlbumTab'
 import { AvailabilityTab } from '@/components/availability/AvailabilityTab'
+import { ChatAiEnableDialog, ChatAiMenuItem } from '@/components/chat/ChatAiControls'
 import { ChatTab } from '@/components/chat/ChatTab'
 import { PrepareTab } from '@/components/checklist/PrepareTab'
 import { ExpensesTab } from '@/components/expenses/ExpensesTab'
@@ -58,6 +59,7 @@ export function TripDetailPage() {
   const deleteTrip = useDeleteTrip(tripId)
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [chatAiOpen, setChatAiOpen] = useState(false)
   const [params, setParams] = useSearchParams()
   const tabParam = params.get('tab')
   const tab = tabParam && TAB_VALUES.includes(tabParam) ? tabParam : 'overview'
@@ -181,6 +183,7 @@ export function TripDetailPage() {
                   </DropdownMenuItem>
                 )}
                 <TripMuteMenuItem tripId={data.id} />
+                {isOwner && <ChatAiMenuItem tripId={data.id} onRequestEnable={() => setChatAiOpen(true)} />}
                 {isOwner && (
                   <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)}>
                     <Trash2 />
@@ -327,6 +330,8 @@ export function TripDetailPage() {
           <AlbumTab tripId={data.id} canEdit={canEdit} />
         </TabsContent>
       </Tabs>
+
+      {isOwner && <ChatAiEnableDialog tripId={data.id} open={chatAiOpen} onOpenChange={setChatAiOpen} />}
 
       <TripFormDialog
         open={editOpen}

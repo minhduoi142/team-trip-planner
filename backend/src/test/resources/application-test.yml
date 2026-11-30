@@ -27,3 +27,13 @@ app:
     scheduler-enabled: false
   mail:
     from: trip@test.local
+  ai:
+    # AiGateway bị mock trong IntegrationTest; key giả chỉ để tính năng được coi là "có sẵn"
+    enabled: true
+    providers:
+      - label: Groq
+        base-url: http://localhost:1/openai/v1
+        api-key: test-key
+        model: test-model
+        strict-schema: true
+        reasoning-effort: low

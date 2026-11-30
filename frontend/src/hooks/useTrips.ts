@@ -26,6 +26,8 @@ export const tripKeys = {
   /** Chat: lịch sử (infinite query) + số chưa đọc. Không poll: tin mới đến qua WebSocket */
   chat: (tripId: number) => [...tripKeys.detail(tripId), 'chat'] as const,
   chatUnread: (tripId: number) => [...tripKeys.detail(tripId), 'chat-unread'] as const,
+  /** Tóm tắt chat bằng AI: máy chủ có AI không, chuyến đã bật chưa */
+  chatAi: (tripId: number) => [...tripKeys.detail(tripId), 'chat-ai'] as const,
   invite: (code: string) => ['invite', code.toUpperCase()] as const,
 }
 

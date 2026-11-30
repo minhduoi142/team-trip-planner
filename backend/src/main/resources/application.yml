@@ -111,6 +111,38 @@ app:
     max-connections-per-user: ${CHAT_MAX_CONNECTIONS_PER_USER:5}
     edit-window-minutes: ${CHAT_EDIT_WINDOW_MINUTES:15}
     link-preview-enabled: ${CHAT_LINK_PREVIEW_ENABLED:true}
+  # Tóm tắt chat bằng AI (docs/sdd-chat-summary.md). Chỉ gói free; nhà cung cấp nào có key thì dùng, thử theo thứ tự.
+  ai:
+    enabled: ${AI_ENABLED:false}
+    providers:
+      - label: Groq
+        base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
+        api-key: ${GROQ_API_KEY:}
+        model: ${GROQ_MODEL:openai/gpt-oss-120b}
+        strict-schema: true
+        reasoning-effort: ${GROQ_REASONING_EFFORT:low}
+      - label: Cloudflare Workers AI
+        base-url: https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID:}/ai/v1
+        api-key: ${CF_AI_TOKEN:}
+        model: ${CF_AI_MODEL:@cf/openai/gpt-oss-20b}
+        strict-schema: false
+        reasoning-effort: ${CF_REASONING_EFFORT:}
+    connect-timeout-ms: 3000
+    read-timeout-ms: 30000
+    # Gói free của Groq ~8K token/phút → mỗi lúc chỉ 1 lượt gọi
+    max-concurrent: 1
+    daily-limit: ${AI_DAILY_LIMIT:60}
+    summary:
+      user-per-hour: ${AI_SUMMARY_USER_PER_HOUR:3}
+      trip-per-day: ${AI_SUMMARY_TRIP_PER_DAY:10}
+      max-messages: 150
+      max-chars: 12000
+      max-body-chars: 400
+      min-messages: 5
+      context-messages: 5
+      max-output-tokens: 1500
+      cache-ttl-minutes: 60
+      cache-max-entries: 200
   seed:
     # Chỉ bật ở local để tạo tài khoản + chuyến đi mẫu (DevDataSeeder). KHÔNG bật trên production.
     enabled: ${APP_SEED_ENABLED:false}

@@ -76,6 +76,10 @@ public class Trip {
     @Column(name = "drive_folder_url", length = 2000)
     private String driveFolderUrl;
 
+    /** Tóm tắt chat bằng AI (V18, docs/sdd-chat-summary.md): chỉ OWNER bật; mặc định tắt. */
+    @Column(name = "chat_ai_enabled", nullable = false)
+    private boolean chatAiEnabled;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "created_by", nullable = false, updatable = false)
     private User createdBy;

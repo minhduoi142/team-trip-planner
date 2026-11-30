@@ -10,7 +10,40 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 public record AppProperties(Jwt jwt, Auth auth, Google google, Cors cors, String timezone, Storage storage,
                             String frontendUrl, String publicBaseUrl, Mail mail, Notifications notifications,
-                            Weather weather, Chat chat) {
+                            Weather weather, Chat chat, Ai ai) {
+
+    /**
+     * AI bên ngoài (docs/sdd-chat-summary.md). {@code providers}: thứ tự = thứ tự thử; nhà cung cấp thiếu key thì tự bỏ
+     * qua. Gọi theo chuẩn OpenAI Chat Completions (Groq, Cloudflare Workers AI).
+     */
+    public record Ai(boolean enabled, List<AiProvider> providers, int connectTimeoutMs, int readTimeoutMs,
+                     int maxConcurrent, int dailyLimit, AiSummary summary) {
+
+        public List<AiProvider> configuredProviders() {
+            return providers == null ? List.of() : providers.stream().filter(AiProvider::isConfigured).toList();
+        }
+
+        public boolean isAvailable() {
+            return enabled && !configuredProviders().isEmpty();
+        }
+    }
+
+    /** Một nhà cung cấp AI kiểu OpenAI-compatible. {@code reasoningEffort} trống = không gửi tham số này. */
+    public record AiProvider(String label, String baseUrl, String apiKey, String model, boolean strictSchema,
+                             String reasoningEffort) {
+
+        public boolean isConfigured() {
+            return apiKey != null && !apiKey.isBlank() && baseUrl != null && !baseUrl.isBlank()
+                    && !baseUrl.contains("/accounts//")   // Cloudflare thiếu CF_ACCOUNT_ID
+                    && model != null && !model.isBlank();
+        }
+    }
+
+    /** Giới hạn và kích thước của tóm tắt chat (docs/sdd-chat-summary.md 5.7, 5.11). */
+    public record AiSummary(int userPerHour, int tripPerDay, int maxMessages, int maxChars, int maxBodyChars,
+                            int minMessages, int contextMessages, int maxOutputTokens, int cacheTtlMinutes,
+                            int cacheMaxEntries) {
+    }
 
     /**
      * Chat nhóm (docs/sdd-trip-chat.md). Giới hạn kết nối WebSocket để giữ RAM trên VPS nhỏ; quá giới hạn thì

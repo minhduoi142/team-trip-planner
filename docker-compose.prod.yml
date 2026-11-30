@@ -83,6 +83,14 @@ services:
       # Chat nhóm qua WebSocket /ws/chat (nginx trên host cần block location /ws/ có Upgrade)
       CHAT_ENABLED: ${CHAT_ENABLED:-true}
       CHAT_MAX_CONNECTIONS: ${CHAT_MAX_CONNECTIONS:-300}
+      # Tóm tắt chat bằng AI (docs/sdd-chat-summary.md): Groq trước, Cloudflare dự phòng; key nào trống thì bỏ qua
+      AI_ENABLED: ${AI_ENABLED:-false}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      CF_ACCOUNT_ID: ${CF_ACCOUNT_ID:-}
+      CF_AI_TOKEN: ${CF_AI_TOKEN:-}
+      CF_AI_MODEL: ${CF_AI_MODEL:-@cf/openai/gpt-oss-20b}
+      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-60}
       JAVA_OPTS: ${JAVA_OPTS:--Xmx384m -XX:+UseSerialGC}
     depends_on:
       mysql:

@@ -10,6 +10,7 @@ import com.tripplanner.chat.dto.ChatDtos.UnreadCountResponse;
 import com.tripplanner.chat.link.LinkPreview;
 import com.tripplanner.chat.link.LinkPreviewService;
 import com.tripplanner.chat.link.LinkPreviewService.LinkPreviewReady;
+import com.tripplanner.chat.summary.SummaryCache;
 import com.tripplanner.common.BusinessException;
 import com.tripplanner.common.ErrorCode;
 import com.tripplanner.config.AppProperties;
@@ -55,13 +56,15 @@ public class ChatService {
     private final ChatRateLimiter rateLimiter;
     private final ChatImageService imageService;
     private final LinkPreviewService linkPreviews;
+    private final SummaryCache summaryCache;
     private final Clock clock;
     private final Duration editWindow;
 
     public ChatService(TripAccessService accessService, TripMemberRepository memberRepository,
                        TripMessageRepository messageRepository, UserRepository userRepository,
                        ChatBroadcaster broadcaster, ChatImageService imageService, LinkPreviewService linkPreviews,
-                       AppProperties properties, Clock clock) {
+                       SummaryCache summaryCache, AppProperties properties, Clock clock) {
+        this.summaryCache = summaryCache;
         this.imageService = imageService;
         this.linkPreviews = linkPreviews;
         this.accessService = accessService;
@@ -167,6 +170,7 @@ public class ChatService {
         message.setLinkUrlHash(linkPreviews.attach(body, userId).orElse(null));
         message.setEditedAt(Instant.now(clock));
         messageRepository.flush();
+        summaryCache.invalidateTripAfterCommit(access.tripId());   // bản tóm tắt cũ không được giữ nội dung cũ
         boolean left = !isMember(access.tripId(), message);
         broadcaster.publishAfterCommit(access.tripId(),
                 new ChatEvent("EDITED", forRoom(message, message.getSender(), left, null), null, null));
@@ -190,6 +194,7 @@ public class ChatService {
             message.getImages().clear();
             message.setDeletedAt(Instant.now(clock));
             messageRepository.flush();
+            summaryCache.invalidateTripAfterCommit(access.tripId());
             broadcaster.publishAfterCommit(access.tripId(),
                     new ChatEvent("DELETED", forRoom(message, message.getSender(), left, null), null, null));
         }

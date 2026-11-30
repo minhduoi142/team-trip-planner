@@ -50,6 +50,10 @@ public abstract class IntegrationTest {
     @MockitoBean
     protected com.tripplanner.chat.link.LinkPreviewSource linkPreviewSource;
 
+    /** Không gọi Groq/Cloudflare thật trong test (docs/sdd-chat-summary.md). */
+    @MockitoBean
+    protected com.tripplanner.ai.AiGateway aiGateway;
+
     @BeforeEach
     void cleanDatabase() {
         jdbc.update("DELETE FROM trip_proposals");  // proposal_votes CASCADE

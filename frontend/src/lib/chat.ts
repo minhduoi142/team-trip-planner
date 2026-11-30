@@ -74,3 +74,10 @@ export function newClientId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
   return `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
+
+/** "Groq hoặc Cloudflare Workers AI" từ danh sách nhà cung cấp. */
+export function providerNames(providers: string[]): string {
+  if (providers.length === 0) return 'dịch vụ AI'
+  if (providers.length === 1) return providers[0]
+  return `${providers.slice(0, -1).join(', ')} hoặc ${providers[providers.length - 1]}`
+}

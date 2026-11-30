@@ -1,20 +1,29 @@
-import { ArrowDown, Loader2, MessagesSquare, WifiOff } from 'lucide-react'
+import { ArrowDown, ChevronDown, Loader2, MessagesSquare, Sparkles, WifiOff } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState, TabErrorState } from '@/components/common/states'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useChat, useMarkChatRead } from '@/hooks/useChat'
+import { useChatAiSettings, useChatSummary } from '@/hooks/useChatSummary'
 import { getErrorMessage } from '@/lib/api'
-import { continuesPrevious, dayLabel, messagePermissions } from '@/lib/chat'
+import { continuesPrevious, dayLabel, messagePermissions, providerNames } from '@/lib/chat'
+import type { ChatSummaryScope } from '@/types/chatSummary'
+import { ChatAiEnableDialog } from './ChatAiControls'
 import { ChatComposer } from './ChatComposer'
+import { ChatSummaryDialog } from './ChatSummaryDialog'
 import { MessageBubble, PendingBubble } from './MessageBubble'
 
 /** Cách đáy dưới mức này thì coi như đang ở cuối (tự cuộn khi có tin mới, đánh dấu đã đọc). */
 const NEAR_BOTTOM_PX = 120
 /** Cách đỉnh dưới mức này thì tải trang cũ hơn. */
 const NEAR_TOP_PX = 80
+/** Từ chừng này tin chưa đọc trở lên thì gợi ý tóm tắt bằng AI (docs/sdd-chat-summary.md 7.2). */
+const SUMMARY_HINT_UNREAD = 20
+/** Cuộn tới tin gốc: tải thêm tối đa chừng này trang cũ hơn. */
+const JUMP_MAX_PAGES = 4
 
 interface ChatTabProps {
   tripId: number
@@ -32,6 +41,14 @@ export function ChatTab({ tripId, myUserId, isOwner }: ChatTabProps) {
   const [seenUpTo, setSeenUpTo] = useState(0)
   const [editing, setEditing] = useState<{ id: number; body: string } | null>(null)
   const [deleteId, setDeleteId] = useState<number | null>(null)
+  // ----- Tóm tắt bằng AI -----
+  const aiSettings = useChatAiSettings(tripId)
+  const summary = useChatSummary(tripId)
+  const [summaryOpen, setSummaryOpen] = useState(false)
+  const [summaryScope, setSummaryScope] = useState<ChatSummaryScope>('UNREAD')
+  const [summaryCount, setSummaryCount] = useState<number | null>(null)
+  const [hintDismissed, setHintDismissed] = useState(false)
+  const [enableOpen, setEnableOpen] = useState(false)
   const [visible, setVisible] = useState(() => document.visibilityState === 'visible')
   // Đồng hồ cho cửa sổ sửa 15 phút: cập nhật mỗi 30 giây là đủ (server vẫn kiểm lại)
   const [now, setNow] = useState(() => Date.now())
@@ -71,6 +88,37 @@ export function ChatTab({ tripId, myUserId, isOwner }: ChatTabProps) {
   }, [firstId, latestId, pending.length, atBottom, lastMessage?.senderId, myUserId])
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = history
+
+  // ----- Cuộn tới tin gốc từ bản tóm tắt (tải thêm trang cũ nếu cần) -----
+  const jumpRef = useRef<{ id: number; pages: number } | null>(null)
+  const [jumpTick, setJumpTick] = useState(0)
+  useEffect(() => {
+    const target = jumpRef.current
+    const el = listRef.current
+    if (!target || !el) return
+    const found = el.querySelector<HTMLElement>(`[data-message-id="${target.id}"]`)
+    if (found) {
+      jumpRef.current = null
+      found.scrollIntoView({ block: 'center' })
+      found.classList.add('bg-primary/15')
+      window.setTimeout(() => found.classList.remove('bg-primary/15'), 1500)
+      return
+    }
+    if (isFetchingNextPage) return
+    if (hasNextPage && target.pages < JUMP_MAX_PAGES && (firstId === 0 || firstId > target.id)) {
+      target.pages += 1
+      void fetchNextPage()
+      return
+    }
+    jumpRef.current = null
+    toast('Không tìm thấy tin này nữa')
+  }, [jumpTick, firstId, hasNextPage, isFetchingNextPage, fetchNextPage])
+
+  const jumpTo = (id: number) => {
+    setSummaryOpen(false)
+    jumpRef.current = { id, pages: 0 }
+    setJumpTick((t) => t + 1)
+  }
   const onScroll = () => {
     const el = listRef.current
     if (!el) return
@@ -122,6 +170,18 @@ export function ChatTab({ tripId, myUserId, isOwner }: ChatTabProps) {
   const readMark = chat.initialLastReadId
   const unseen = atBottom ? 0 : messages.filter((m) => m.id > seenUpTo && m.senderId !== myUserId).length
   const firstUnreadIndex = messages.findIndex((m) => m.id > readMark && m.senderId !== myUserId && !m.deleted)
+  const unreadCount = messages.filter((m) => m.id > readMark && m.senderId !== myUserId && !m.deleted).length
+  const ai = aiSettings.data
+  const aiOn = !!ai?.available && ai.enabled
+  const showSummaryHint = aiOn && !hintDismissed && unreadCount >= SUMMARY_HINT_UNREAD
+
+  const runSummary = (scope: ChatSummaryScope) => {
+    setSummaryScope(scope)
+    setSummaryCount(scope === 'UNREAD' && unreadCount > 0 ? unreadCount : null)
+    setSummaryOpen(true)
+    setHintDismissed(true)
+    summary.mutate(scope)
+  }
   let body
   if (history.isPending) {
     body = (
@@ -174,6 +234,14 @@ export function ChatTab({ tripId, myUserId, isOwner }: ChatTabProps) {
                   </span>
                 </div>
               )}
+              {i === firstUnreadIndex && showSummaryHint && (
+                <div className="mt-3 flex justify-center">
+                  <Button size="sm" variant="secondary" className="rounded-full" onClick={() => runSummary('UNREAD')}>
+                    <Sparkles />
+                    {unreadCount} tin chưa đọc · Tóm tắt
+                  </Button>
+                </div>
+              )}
               {i === firstUnreadIndex && (
                 <div
                   className="my-3 flex items-center gap-2 text-2xs font-semibold text-primary-strong"
@@ -217,6 +285,41 @@ export function ChatTab({ tripId, myUserId, isOwner }: ChatTabProps) {
             : 'Không nhận được tin tức thời: tự cập nhật mỗi 5 giây'}
         </div>
       )}
+      {ai?.available && (ai.enabled || isOwner) && (
+        <div className="flex items-center gap-2 border-b border-border/60 px-3 py-1 text-2xs text-muted-foreground">
+          <Sparkles className="size-3.5 shrink-0 text-primary-strong" aria-hidden="true" />
+          {ai.enabled ? (
+            <>
+              <span className="min-w-0 flex-1 truncate">
+                Tóm tắt AI đang bật · gửi nội dung chữ tới {providerNames(ai.providers)} khi có người bấm
+              </span>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="ghost" className="relative touch-target h-7 shrink-0 px-2 text-xs">
+                    Tóm tắt <ChevronDown />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => runSummary('UNREAD')}>Tin chưa đọc</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => runSummary('LAST_24H')}>24 giờ qua</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          ) : (
+            <>
+              <span className="min-w-0 flex-1 truncate">Tóm tắt chat bằng AI đang tắt</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="relative touch-target h-7 shrink-0 px-2 text-xs"
+                onClick={() => setEnableOpen(true)}
+              >
+                Bật
+              </Button>
+            </>
+          )}
+        </div>
+      )}
       <div className="relative min-h-0 flex-1">
         <div
           ref={listRef}
@@ -253,6 +356,17 @@ export function ChatTab({ tripId, myUserId, isOwner }: ChatTabProps) {
         onTyping={chat.sendTyping}
         submitting={chat.edit.isPending}
       />
+      <ChatSummaryDialog
+        open={summaryOpen}
+        onOpenChange={setSummaryOpen}
+        pendingCount={summaryCount}
+        isPending={summary.isPending}
+        data={summary.data}
+        error={summary.error}
+        onRetry={() => summary.mutate(summaryScope)}
+        onJump={jumpTo}
+      />
+      {isOwner && <ChatAiEnableDialog tripId={tripId} open={enableOpen} onOpenChange={setEnableOpen} />}
       <ConfirmDialog
         open={deleteId !== null}
         onOpenChange={(open) => !open && setDeleteId(null)}

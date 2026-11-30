@@ -36,6 +36,31 @@ public interface TripMessageRepository extends JpaRepository<TripMessage, Long> 
     long countUnread(@Param("tripId") Long tripId, @Param("userId") Long userId,
                      @Param("lastReadId") long lastReadId);
 
+    /** Tóm tắt chat (docs/sdd-chat-summary.md): tin chưa xóa sau {@code afterId}, mới nhất trước. */
+    @Query("""
+            select m from TripMessage m left join fetch m.sender
+            where m.tripId = :tripId and m.id > :afterId and m.deletedAt is null
+            order by m.id desc
+            """)
+    List<TripMessage> findLiveAfterDesc(@Param("tripId") Long tripId, @Param("afterId") long afterId, Pageable page);
+
+    /** Tóm tắt chat: tin chưa xóa gửi từ {@code since}, mới nhất trước. */
+    @Query("""
+            select m from TripMessage m left join fetch m.sender
+            where m.tripId = :tripId and m.createdAt >= :since and m.deletedAt is null
+            order by m.id desc
+            """)
+    List<TripMessage> findLiveSinceDesc(@Param("tripId") Long tripId, @Param("since") Instant since, Pageable page);
+
+    /** Tóm tắt chat: ngữ cảnh = tin chưa xóa ngay trước {@code beforeId}, mới nhất trước. */
+    @Query("""
+            select m from TripMessage m left join fetch m.sender
+            where m.tripId = :tripId and m.id < :beforeId and m.deletedAt is null
+            order by m.id desc
+            """)
+    List<TripMessage> findLiveBeforeDesc(@Param("tripId") Long tripId, @Param("beforeId") long beforeId,
+                                         Pageable page);
+
     @Query("select coalesce(max(m.id), 0) from TripMessage m where m.tripId = :tripId")
     long findLatestId(@Param("tripId") Long tripId);
 
