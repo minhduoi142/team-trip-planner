@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useChat, useMarkChatRead } from '@/hooks/useChat'
 import { useChatAiSettings, useChatSummary } from '@/hooks/useChatSummary'
 import { getErrorMessage } from '@/lib/api'
-import { continuesPrevious, dayLabel, messagePermissions, providerNames } from '@/lib/chat'
+import { continuesPrevious, dayLabel, messagePermissions } from '@/lib/chat'
 import type { ChatSummaryScope } from '@/types/chatSummary'
 import { ChatAiEnableDialog } from './ChatAiControls'
 import { ChatComposer } from './ChatComposer'
@@ -290,9 +290,7 @@ export function ChatTab({ tripId, myUserId, isOwner }: ChatTabProps) {
           <Sparkles className="size-3.5 shrink-0 text-primary-strong" aria-hidden="true" />
           {ai.enabled ? (
             <>
-              <span className="min-w-0 flex-1 truncate">
-                Tóm tắt AI đang bật · gửi nội dung chữ tới {providerNames(ai.providers)} khi có người bấm
-              </span>
+              <span className="min-w-0 flex-1 truncate">Tóm tắt AI đang bật</span>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button size="sm" variant="ghost" className="relative touch-target h-7 shrink-0 px-2 text-xs">
