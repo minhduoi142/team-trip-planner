@@ -2,6 +2,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router'
 import { ProtectedRoute, PublicOnlyRoute } from '@/auth/routes'
 import { AppLayout } from '@/components/AppLayout'
 import { TripBackground } from '@/components/TripBackground'
+import { usePushStartupSync } from '@/hooks/usePush'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { JoinPage } from '@/pages/JoinPage'
 import { LandingPage } from '@/pages/LandingPage'
@@ -45,6 +46,8 @@ const router = createBrowserRouter([
 ])
 
 export default function App() {
+  // Mở app khi đã đăng nhập: đồng bộ đăng ký thông báo đẩy, xoá số đỏ trên biểu tượng
+  usePushStartupSync()
   return (
     <>
       {/* Nền video chung cho mọi trang, nằm ngoài router nên không tải lại khi chuyển trang */}

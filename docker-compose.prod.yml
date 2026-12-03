@@ -76,6 +76,13 @@ services:
       # 0 = gửi ngay (lượt quét kế tiếp, mỗi NOTIFY_DISPATCH_INTERVAL_MS); > 0 = chờ để gộp nhiều sự kiện vào 1 email
       NOTIFY_DELAY_MINUTES: ${NOTIFY_DELAY_MINUTES:-0}
       NOTIFY_DISPATCH_INTERVAL_MS: ${NOTIFY_DISPATCH_INTERVAL_MS:-10000}
+      NOTIFY_COUNTDOWN_EMAIL_DAILY_DAYS: ${NOTIFY_COUNTDOWN_EMAIL_DAILY_DAYS:-30}
+      NOTIFY_DATE_REMINDER_ENABLED: ${NOTIFY_DATE_REMINDER_ENABLED:-true}
+      # Web Push (docs/sdd-pwa-push.md): khoá trống = tắt
+      PUSH_ENABLED: ${PUSH_ENABLED:-true}
+      PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
+      PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}
+      PUSH_VAPID_SUBJECT: ${PUSH_VAPID_SUBJECT:-}
       # Dự báo thời tiết Open-Meteo (không cần key). false = ẩn thời tiết, không gọi ra ngoài
       WEATHER_ENABLED: ${WEATHER_ENABLED:-true}
       # Tìm địa điểm chi tiết qua Photon/OpenStreetMap; đặt rỗng trong .env.prod = chỉ dùng Open-Meteo

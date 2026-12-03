@@ -38,6 +38,7 @@ public enum ErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "Bạn không có quyền thực hiện thao tác này"),
     NOT_TRIP_MEMBER(HttpStatus.FORBIDDEN, "Bạn không phải thành viên của chuyến đi này"),
     CHAT_AI_NOT_ENABLED(HttpStatus.FORBIDDEN, "Trưởng nhóm chưa bật tóm tắt bằng AI cho chuyến này"),
+    PUSH_DEVICE_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy thiết bị"),
 
     NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy tài nguyên"),
     TRIP_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến đi"),
@@ -59,6 +60,7 @@ public enum ErrorCode {
 
     CONFLICT(HttpStatus.CONFLICT, "Dữ liệu bị trùng hoặc xung đột, vui lòng thử lại"),
     NOTHING_TO_SUMMARIZE(HttpStatus.UNPROCESSABLE_ENTITY, "Chưa đủ tin nhắn để tóm tắt"),
+    INVALID_PUSH_SUBSCRIPTION(HttpStatus.BAD_REQUEST, "Đăng ký thông báo của trình duyệt không hợp lệ"),
     AI_BLOCKED(HttpStatus.UNPROCESSABLE_ENTITY, "AI từ chối tóm tắt đoạn chat này"),
     USERNAME_TAKEN(HttpStatus.CONFLICT, "Tên đăng nhập đã có người dùng"),
     OWNER_CANNOT_LEAVE(HttpStatus.CONFLICT, "Trưởng nhóm cần chuyển quyền cho người khác trước khi rời nhóm"),
@@ -87,6 +89,7 @@ public enum ErrorCode {
     TEST_EMAIL_COOLDOWN(HttpStatus.TOO_MANY_REQUESTS, "Vui lòng đợi 1 phút trước khi gửi thử lại"),
     CHAT_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Bạn gửi nhanh quá, chờ vài giây nhé"),
     AI_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Bạn đã dùng hết lượt tóm tắt, thử lại sau ít phút"),
+    PUSH_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Bạn thao tác quá nhanh, thử lại sau ít phút"),
 
     FILE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "Ảnh quá lớn, tối đa 10 MB"),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP"),
@@ -98,6 +101,7 @@ public enum ErrorCode {
     GEO_SEARCH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Chưa tìm được địa điểm lúc này, thử lại sau"),
     AI_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "Tính năng AI chưa được bật trên máy chủ"),
     AI_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Chưa tóm tắt được lúc này, thử lại sau"),
+    PUSH_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "Máy chủ chưa bật thông báo đẩy"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Có lỗi xảy ra, vui lòng thử lại sau");
 
     private final HttpStatus status;

@@ -1,8 +1,9 @@
 import dayjs from 'dayjs'
 import { CheckCircle2, Clock, Send } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { Fragment, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { ChoiceChips } from '@/components/common/ChoiceChips'
 import { FieldError } from '@/components/common/layout'
 import { TabErrorState } from '@/components/common/states'
 import { Button } from '@/components/ui/button'
@@ -17,38 +18,74 @@ import {
   useSendTestEmail,
   useUpdateNotificationPrefs,
 } from '@/hooks/useNotificationSettings'
+import { BatteryTips } from './push/BatteryTips'
+import { InstallAppCard } from './push/InstallAppCard'
+import { PushDeviceCard } from './push/PushDeviceCard'
 import { getErrorMessage, getFieldErrors } from '@/lib/api'
+import { platform } from '@/lib/pwa'
 import type { NotificationPrefsRequest, NotificationSettingsResponse } from '@/types/notification'
 
-const CATEGORY_TOGGLES: {
-  key: Exclude<keyof NotificationPrefsRequest, 'emailEnabled'>
-  label: string
-  hint: string
-}[] = [
-  { key: 'countdownEnabled', label: 'Đếm ngược ngày đi', hint: 'Còn 7, 3, 1 ngày và ngày khởi hành' },
-  { key: 'memberEnabled', label: 'Thành viên', hint: 'Có người vào hoặc rời nhóm' },
-  { key: 'expenseEnabled', label: 'Chi tiêu', hint: 'Khoản chi và chuyển khoản liên quan đến bạn' },
+type PrefKey = keyof NotificationSettingsResponse
+
+/** Bảng tuỳ chọn: hàng = loại, cột = Email | Điện thoại (docs/sdd-pwa-push.md §7.3). */
+const CATEGORY_ROWS: { label: string; hint: string; email: PrefKey; push: PrefKey }[] = [
+  {
+    label: 'Đếm ngược ngày đi',
+    hint: 'Bản tin mỗi sáng tới ngày khởi hành',
+    email: 'countdownEnabled',
+    push: 'pushCountdownEnabled',
+  },
+  {
+    label: 'Nhắc chốt ngày',
+    hint: 'Khi nhóm chưa chốt: ai chưa điền lịch rảnh, khung nào hợp nhất',
+    email: 'planningEnabled',
+    push: 'pushPlanningEnabled',
+  },
+  { label: 'Thành viên', hint: 'Có người vào hoặc rời nhóm', email: 'memberEnabled', push: 'pushMemberEnabled' },
+  {
+    label: 'Chi tiêu',
+    hint: 'Khoản chi và chuyển khoản liên quan đến bạn',
+    email: 'expenseEnabled',
+    push: 'pushExpenseEnabled',
+  },
 ]
 
-/** Hồ sơ → Thông báo: email nhận thông báo (có xác minh), bật/tắt từng loại, gửi mail thử. */
+type Frequency = 'daily' | 'milestones'
+const FREQUENCY_OPTIONS = [
+  { value: 'daily', label: 'Hằng ngày' },
+  { value: 'milestones', label: 'Chỉ các mốc 7-3-1-0' },
+] as const
+
+/** Hồ sơ → Thông báo: thông báo trên điện thoại, email nhận thông báo (có xác minh), bật/tắt từng loại. */
 export function NotificationSection() {
   const settings = useNotificationSettings()
 
   return (
-    <div className="grid gap-4">
-      <p className="text-sm text-muted-foreground">
-        Nhận email khi chuyến sắp tới ngày đi, có người vào nhóm hoặc có khoản chi mới.
-      </p>
-      {settings.isPending ? (
-        <div className="grid gap-2" aria-busy="true" aria-label="Đang tải">
-          <Skeleton className="h-4 w-3/4 rounded-full" />
-          <Skeleton className="h-10 w-full rounded-control" />
-        </div>
-      ) : settings.isError ? (
-        <TabErrorState error={settings.error} onRetry={() => settings.refetch()} />
-      ) : (
-        <SettingsBody settings={settings.data} />
-      )}
+    <div className="grid gap-5">
+      <section className="grid gap-3" aria-labelledby="notify-device">
+        <h3 id="notify-device" className="text-sm font-semibold">
+          Thông báo trên điện thoại
+        </h3>
+        <InstallAppCard />
+        <PushDeviceCard />
+        {platform() === 'android' && <BatteryTips />}
+      </section>
+
+      <section className="grid gap-3 border-t border-border pt-5" aria-labelledby="notify-email-title">
+        <h3 id="notify-email-title" className="text-sm font-semibold">
+          Email
+        </h3>
+        {settings.isPending ? (
+          <div className="grid gap-2" aria-busy="true" aria-label="Đang tải">
+            <Skeleton className="h-4 w-3/4 rounded-full" />
+            <Skeleton className="h-10 w-full rounded-control" />
+          </div>
+        ) : settings.isError ? (
+          <TabErrorState error={settings.error} onRetry={() => settings.refetch()} />
+        ) : (
+          <SettingsBody settings={settings.data} />
+        )}
+      </section>
     </div>
   )
 }
@@ -62,8 +99,15 @@ function SettingsBody({ settings }: { settings: NotificationSettingsResponse }) 
     countdownEnabled: settings.countdownEnabled,
     memberEnabled: settings.memberEnabled,
     expenseEnabled: settings.expenseEnabled,
+    planningEnabled: settings.planningEnabled,
+    countdownEmailDaily: settings.countdownEmailDaily,
+    pushEnabled: settings.pushEnabled,
+    pushCountdownEnabled: settings.pushCountdownEnabled,
+    pushPlanningEnabled: settings.pushPlanningEnabled,
+    pushMemberEnabled: settings.pushMemberEnabled,
+    pushExpenseEnabled: settings.pushExpenseEnabled,
   }
-  const toggle = (key: keyof NotificationPrefsRequest, value: boolean) =>
+  const toggle = (key: PrefKey, value: boolean) =>
     updatePrefs.mutate({ ...prefs, [key]: value }, { onError: (e) => toast.error(getErrorMessage(e)) })
 
   return (
@@ -79,26 +123,65 @@ function SettingsBody({ settings }: { settings: NotificationSettingsResponse }) 
       </div>
 
       <div className="grid gap-3 py-4">
-        <ToggleRow
-          id="notify-all"
-          label="Nhận email thông báo"
-          checked={settings.emailEnabled}
-          onChange={(v) => toggle('emailEnabled', v)}
-          strong
-        />
-        <div className={`grid gap-3 pl-1 transition-opacity ${settings.emailEnabled ? '' : 'opacity-50'}`}>
-          {CATEGORY_TOGGLES.map((t) => (
-            <ToggleRow
-              key={t.key}
-              id={`notify-${t.key}`}
-              label={t.label}
-              hint={t.hint}
-              checked={settings[t.key]}
-              disabled={!settings.emailEnabled}
-              onChange={(v) => toggle(t.key, v)}
-            />
+        <p className="text-sm font-semibold">Nhận những gì</p>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-3">
+          <span />
+          <span className="text-center text-xs font-semibold text-muted-foreground">Email</span>
+          <span className="text-center text-xs font-semibold text-muted-foreground">Điện thoại</span>
+
+          <span className="text-sm font-semibold">Tất cả</span>
+          <Switch
+            aria-label="Nhận email thông báo"
+            checked={settings.emailEnabled}
+            onCheckedChange={(v) => toggle('emailEnabled', v)}
+            className="justify-self-center"
+          />
+          <Switch
+            aria-label="Nhận thông báo trên điện thoại"
+            checked={settings.pushEnabled}
+            onCheckedChange={(v) => toggle('pushEnabled', v)}
+            className="justify-self-center"
+          />
+
+          {CATEGORY_ROWS.map((row) => (
+            <Fragment key={row.label}>
+              <span className="grid gap-0.5">
+                <span className="text-sm">{row.label}</span>
+                <span className="text-xs text-muted-foreground">{row.hint}</span>
+              </span>
+              <Switch
+                aria-label={`Email: ${row.label}`}
+                checked={settings[row.email] === true}
+                disabled={!settings.emailEnabled}
+                onCheckedChange={(v) => toggle(row.email, v)}
+                className="justify-self-center"
+              />
+              <Switch
+                aria-label={`Điện thoại: ${row.label}`}
+                checked={settings[row.push] === true}
+                disabled={!settings.pushEnabled}
+                onCheckedChange={(v) => toggle(row.push, v)}
+                className="justify-self-center"
+              />
+            </Fragment>
           ))}
         </div>
+      </div>
+
+      <div className="grid gap-2 py-4">
+        <p className="text-sm font-semibold">Email đếm ngược</p>
+        <ChoiceChips<Frequency>
+          label="Tần suất email đếm ngược"
+          size="sm"
+          options={FREQUENCY_OPTIONS}
+          value={settings.countdownEmailDaily ? 'daily' : 'milestones'}
+          onChange={(v) => toggle('countdownEmailDaily', v === 'daily')}
+        />
+        <p className="text-xs text-muted-foreground">
+          {settings.countdownEmailDaily
+            ? 'Mỗi sáng trong 30 ngày cuối, xa hơn thì mỗi tuần 1 lần. Điện thoại vẫn nhận mỗi ngày.'
+            : 'Chỉ khi còn 7, 3, 1 ngày và ngày khởi hành. Điện thoại vẫn nhận mỗi ngày.'}
+        </p>
       </div>
 
       <div className="pt-4">
@@ -283,28 +366,6 @@ function EmailBlock({ settings }: { settings: NotificationSettingsResponse }) {
           })
         }
       />
-    </div>
-  )
-}
-
-interface ToggleRowProps {
-  id: string
-  label: string
-  hint?: string
-  checked: boolean
-  disabled?: boolean
-  strong?: boolean
-  onChange: (value: boolean) => void
-}
-
-function ToggleRow({ id, label, hint, checked, disabled, strong, onChange }: ToggleRowProps) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <Label htmlFor={id} className="grid gap-0.5 font-normal">
-        <span className={strong ? 'text-sm font-semibold text-foreground' : 'text-sm text-foreground'}>{label}</span>
-        {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
-      </Label>
-      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
     </div>
   )
 }

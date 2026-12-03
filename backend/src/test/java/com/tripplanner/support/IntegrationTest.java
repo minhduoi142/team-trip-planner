@@ -54,6 +54,10 @@ public abstract class IntegrationTest {
     @MockitoBean
     protected com.tripplanner.ai.AiGateway aiGateway;
 
+    /** Web Push không gọi dịch vụ đẩy thật (docs/sdd-pwa-push.md §8.2). */
+    @MockitoBean
+    protected com.tripplanner.push.WebPushSender webPushSender;
+
     @BeforeEach
     void cleanDatabase() {
         jdbc.update("DELETE FROM trip_proposals");  // proposal_votes CASCADE

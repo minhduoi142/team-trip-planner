@@ -2,6 +2,7 @@ package com.tripplanner.notification.countdown;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tripplanner.notification.daily.DailyBriefJob;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -36,10 +37,10 @@ class CountdownMilestonesTest {
     void catchUpOnlyAfterTodaysRunTime() {
         ZoneId vn = ZoneId.of("Asia/Ho_Chi_Minh");
         String cron = "0 0 8 * * *";
-        assertThat(CountdownJob.isPastTodaysRun(cron, ZonedDateTime.of(2026, 11, 24, 7, 59, 0, 0, vn))).isFalse();
-        assertThat(CountdownJob.isPastTodaysRun(cron, ZonedDateTime.of(2026, 11, 24, 8, 0, 0, 0, vn))).isTrue();
-        assertThat(CountdownJob.isPastTodaysRun(cron, ZonedDateTime.of(2026, 11, 24, 23, 0, 0, 0, vn))).isTrue();
-        assertThat(CountdownJob.isPastTodaysRun("0 0 8 * * MON", ZonedDateTime.of(2026, 11, 24, 9, 0, 0, 0, vn)))
+        assertThat(DailyBriefJob.isPastTodaysRun(cron, ZonedDateTime.of(2026, 11, 24, 7, 59, 0, 0, vn))).isFalse();
+        assertThat(DailyBriefJob.isPastTodaysRun(cron, ZonedDateTime.of(2026, 11, 24, 8, 0, 0, 0, vn))).isTrue();
+        assertThat(DailyBriefJob.isPastTodaysRun(cron, ZonedDateTime.of(2026, 11, 24, 23, 0, 0, 0, vn))).isTrue();
+        assertThat(DailyBriefJob.isPastTodaysRun("0 0 8 * * MON", ZonedDateTime.of(2026, 11, 24, 9, 0, 0, 0, vn)))
                 .isFalse();   // 24/11/2026 là thứ Ba: hôm nay không có lượt chạy
     }
 }

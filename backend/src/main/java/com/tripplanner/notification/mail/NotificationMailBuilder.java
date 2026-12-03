@@ -46,10 +46,17 @@ public class NotificationMailBuilder {
     }
 
     /** 1 dòng thông báo trong nhóm gửi. */
-    public record GroupRow(NotificationType type, String payload) {
+    public record GroupRow(NotificationType type, Long tripId, String payload) {
+
+        public GroupRow(NotificationType type, String payload) {
+            this(type, null, payload);
+        }
     }
 
-    /** Một nhóm (người nhận, chuyến, kênh) sẽ thành 1 email. {@code rows} theo thứ tự xảy ra. */
+    /**
+     * Một nhóm sẽ thành 1 email: (người nhận, chuyến) cho email tóm tắt; (người nhận) cho bản tin sáng, khi đó
+     * {@code tripId}/{@code tripTitle} null và mỗi dòng mang {@code tripId} riêng. {@code rows} theo thứ tự xảy ra.
+     */
     public record GroupMail(long userId, String to, Long tripId, String tripTitle, NotificationChannel channel,
                             List<GroupRow> rows) {
     }
@@ -83,6 +90,9 @@ public class NotificationMailBuilder {
         if (mail.rows().isEmpty()) {
             throw new IllegalArgumentException("Nhóm gửi rỗng");
         }
+        if (mail.channel() == NotificationChannel.DAILY) {
+            return daily(mail);
+        }
         Set<NotificationCategory> categories = EnumSet.noneOf(NotificationCategory.class);
         mail.rows().forEach(row -> categories.add(row.type().category()));
 
@@ -93,7 +103,7 @@ public class NotificationMailBuilder {
                         : "Bạn nhận email này vì là thành viên chuyến “" + mail.tripTitle() + "” trên Trip Planner.",
                 footerLinks(mail.userId(), mail.tripId(), categories));
 
-        Content content = mail.channel() == NotificationChannel.COUNTDOWN ? countdown(mail) : digest(mail);
+        Content content = digest(mail);
         Rendered rendered = renderer.render(content.template(), content.variables(),
                 new Layout(content.preheader(), layout.footerNote(), layout.links()));
         return new OutgoingEmail(mail.to(), content.subject(), rendered.html(), rendered.text(),
@@ -135,11 +145,116 @@ public class NotificationMailBuilder {
         return new Content("digest", "[" + title + "] " + summary, summary, vars);
     }
 
-    private Content countdown(GroupMail mail) {
-        // Thường chỉ 1 dòng; lỡ có nhiều (2 mốc dồn lại) thì lấy dòng mới nhất
-        JsonNode p = parse(mail.rows().get(mail.rows().size() - 1).payload());
+    // ---------------------------------------------------------------- bản tin sáng (docs/sdd-pwa-push.md §5.6)
+
+    /** 1 khối của bản tin: 1 chuyến. {@code order}: khối gấp hơn đứng trước. */
+    private record Section(NotificationType type, long tripId, int order, String subject, Rendered body) {
+    }
+
+    private OutgoingEmail daily(GroupMail mail) {
+        // Mỗi (chuyến, type) lấy dòng mới nhất (lỡ 2 lần chạy dồn lại)
+        Map<String, GroupRow> latest = new LinkedHashMap<>();
+        for (GroupRow row : mail.rows()) {
+            latest.put(row.tripId() + ":" + (row.type() == NotificationType.COUNTDOWN ? "C" : "R"), row);
+        }
+        List<Section> sections = new ArrayList<>();
+        for (GroupRow row : latest.values()) {
+            sections.add(row.type() == NotificationType.COUNTDOWN ? countdownSection(mail.userId(), row)
+                    : reminderSection(mail.userId(), row));
+        }
+        sections.sort(java.util.Comparator.comparingInt(Section::order).thenComparingLong(Section::tripId));
+        // Khối đầu mới có ảnh bìa tràn viền; các khối sau render lại ở dạng gọn
+        List<Rendered> bodies = new ArrayList<>();
+        for (int i = 0; i < sections.size(); i++) {
+            bodies.add(i == 0 ? sections.get(i).body() : compact(mail.userId(), latest, sections.get(i)));
+        }
+
+        Set<NotificationCategory> categories = EnumSet.noneOf(NotificationCategory.class);
+        sections.forEach(section -> categories.add(section.type().category()));
+        List<FooterLink> links = new ArrayList<>();
+        if (categories.contains(NotificationCategory.COUNTDOWN)) {
+            links.add(new FooterLink("Chỉ nhận email đếm ngược vào các mốc 7-3-1-0",
+                    frontendUrl + "/trips?profile=notifications"));
+            links.add(new FooterLink("Tắt email đếm ngược",
+                    unsubscribePage(mail.userId(), Scope.category(NotificationCategory.COUNTDOWN))));
+        }
+        if (categories.contains(NotificationCategory.PLANNING)) {
+            links.add(new FooterLink("Tắt nhắc chốt ngày",
+                    unsubscribePage(mail.userId(), Scope.category(NotificationCategory.PLANNING))));
+        }
+        links.add(new FooterLink("Tắt mọi email", unsubscribePage(mail.userId(), Scope.all())));
+
+        Section first = sections.get(0);
+        String subject = dailySubject(sections);
+        Map<String, Object> vars = new HashMap<>();
+        vars.put("sections", bodies);
+        Rendered rendered = renderer.render("daily", vars, new Layout(subject,
+                "Bạn nhận bản tin này vì là thành viên các chuyến đi trên Trip Planner.", links));
+        return new OutgoingEmail(mail.to(), subject, rendered.html(), rendered.text(),
+                listUnsubscribe(mail.userId(), Scope.category(first.type().category())));
+    }
+
+    /** Tiêu đề lấy khối gấp nhất, kèm số chuyến còn lại. */
+    static String dailySubject(List<Section> sections) {
+        Section first = sections.get(0);
+        long reminders = sections.stream().filter(s -> s.type() != NotificationType.COUNTDOWN).count();
+        long otherCountdowns = sections.stream().skip(1).filter(s -> s.type() == NotificationType.COUNTDOWN).count();
+        StringBuilder subject = new StringBuilder(first.subject());
+        if (first.type() == NotificationType.COUNTDOWN) {
+            if (otherCountdowns > 0) {
+                subject.append(" · +").append(otherCountdowns).append(" chuyến khác");
+            }
+            if (reminders > 0) {
+                subject.append(" · ").append(reminders).append(" chuyến chưa chốt ngày");
+            }
+        } else if (reminders > 1) {
+            subject.append(" · +").append(reminders - 1).append(" chuyến khác");
+        }
+        return subject.toString();
+    }
+
+    private Section countdownSection(long userId, GroupRow row) {
+        JsonNode p = parse(row.payload());
+        Content content = countdown(userId, row.tripId(), p, false);
+        return new Section(row.type(), row.tripId() == null ? 0 : row.tripId(), p.path("daysLeft").asInt(),
+                content.subject(),
+                renderer.renderBody(content.template(), content.variables()));
+    }
+
+    private Section reminderSection(long userId, GroupRow row) {
+        JsonNode p = parse(row.payload());
+        String kind = p.path("kind").asText("");
+        // Sau các chuyến đã chốt; việc Trưởng nhóm cần làm (chốt / cập nhật khoảng ngày) đứng trước
+        int order = 10_000 + switch (kind) {
+            case "READY" -> 0;
+            case "FINAL", "NO_RANGE" -> 1;
+            case "NOT_RESPONDED" -> 2;
+            default -> 3;
+        };
+        Map<String, Object> vars = new HashMap<>();
+        vars.put("tripTitle", p.path("tripTitle").asText("Chuyến đi"));
+        vars.put("headline", p.path("pushTitle").asText(""));
+        vars.put("message", p.path("pushBody").asText(""));
+        vars.put("bestText", textOrNull(p, "bestText"));
+        vars.put("buttonLabel", p.path("buttonLabel").asText("Mở lịch rảnh"));
+        vars.put("buttonUrl", row.tripId() == null ? null : tripUrl(row.tripId(), "availability"));
+        vars.put("muteUrl", row.tripId() == null ? null : unsubscribePage(userId, Scope.trip(row.tripId())));
+        return new Section(row.type(), row.tripId() == null ? 0 : row.tripId(), order,
+                p.path("pushTitle").asText("Chuyến đi chưa chốt ngày"), renderer.renderBody("reminder", vars));
+    }
+
+    private Rendered compact(long userId, Map<String, GroupRow> latest, Section section) {
+        if (section.type() != NotificationType.COUNTDOWN) {
+            return section.body();
+        }
+        GroupRow row = latest.get(section.tripId() + ":C");
+        Content content = countdown(userId, row.tripId(), parse(row.payload()), true);
+        return renderer.renderBody(content.template(), content.variables());
+    }
+
+    private Content countdown(long userId, Long tripId, JsonNode p, boolean compact) {
         int daysLeft = p.path("daysLeft").asInt();
-        String title = mail.tripTitle() == null ? p.path("tripTitle").asText("Chuyến đi") : mail.tripTitle();
+        String title = p.path("tripTitle").asText("Chuyến đi");
         String destination = p.hasNonNull("destination") && !p.path("destination").asText().isBlank()
                 ? p.path("destination").asText() : null;
         String place = destination != null ? destination : title;
@@ -157,10 +272,13 @@ public class NotificationMailBuilder {
         vars.put("daysLeft", daysLeft);
         vars.put("dateRange", dateRange);
         vars.put("destination", destination);
-        vars.put("buttonUrl", mail.tripId() == null ? null : tripUrl(mail.tripId(), "itinerary"));
-        vars.put("checklistUrl", mail.tripId() == null ? null : tripUrl(mail.tripId(), "checklist") + "&view=shared");
-        vars.put("packingUrl", mail.tripId() == null ? null : tripUrl(mail.tripId(), "checklist") + "&view=mine");
-        putCover(vars, p.path("coverImageUrl").asText(null), mail.tripId());
+        vars.put("compact", compact);
+        vars.put("hint", daysLeft > 3 ? textOrNull(p, "hint") : null);
+        vars.put("buttonUrl", tripId == null ? null : tripUrl(tripId, "itinerary"));
+        vars.put("checklistUrl", tripId == null ? null : tripUrl(tripId, "checklist") + "&view=shared");
+        vars.put("packingUrl", tripId == null ? null : tripUrl(tripId, "checklist") + "&view=mine");
+        vars.put("muteUrl", tripId == null ? null : unsubscribePage(userId, Scope.trip(tripId)));
+        putCover(vars, p.path("coverImageUrl").asText(null), tripId);
         putDay1(vars, p.path("day1"));
         putWeather(vars, p.path("weather"), destination);
         putChecklist(vars, p);

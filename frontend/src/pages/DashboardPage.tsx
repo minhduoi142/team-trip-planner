@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { EmptyState, TabErrorState } from '@/components/common/states'
+import { InstallBanner } from '@/components/push/InstallBanner'
 import { JoinCodeDialog } from '@/components/JoinCodeDialog'
 import { TripCard, TripCardSkeleton } from '@/components/TripCard'
 import { TripFormDialog } from '@/components/TripFormDialog'
@@ -71,6 +72,8 @@ export function DashboardPage() {
           </Button>
         </div>
       </section>
+
+      <InstallBanner />
 
       {trips.isPending && (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

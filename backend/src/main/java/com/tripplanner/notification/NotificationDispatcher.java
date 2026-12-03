@@ -31,15 +31,18 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Gửi email từ outbox (docs/sdd-email-notifications.md §4.3). Mỗi nhóm (người nhận, chuyến, kênh) có ít nhất 1 dòng
- * đến hạn thì MỌI dòng PENDING của nhóm đi chung 1 email. Claim bằng {@code FOR UPDATE SKIP LOCKED} nên chạy nhiều
- * instance cũng không gửi trùng.
+ * Gửi email từ outbox (docs/sdd-email-notifications.md §4.3). Mỗi nhóm có ít nhất 1 dòng đến hạn thì MỌI dòng PENDING
+ * của nhóm đi chung 1 email. Nhóm = (người nhận, chuyến) cho sự kiện; = (người nhận) cho bản tin sáng (đếm ngược +
+ * nhắc chốt ngày của mọi chuyến, docs/sdd-pwa-push.md §5.6). Chỉ xử lý dòng {@code medium = EMAIL}; dòng PUSH do
+ * {@code PushDispatcher} gửi. Claim bằng {@code FOR UPDATE SKIP LOCKED} nên chạy nhiều instance cũng không gửi trùng.
  */
 @Slf4j
 @Component
 public class NotificationDispatcher {
 
     static final Duration STUCK_AFTER = Duration.ofMinutes(10);
+    /** Các type thuộc bản tin sáng (khớp {@link NotificationType#isDaily()}). */
+    static final String DAILY_SQL = "type IN ('COUNTDOWN', 'DATE_REMINDER', 'DATE_REMINDER_FINAL')";
     private static final int MAX_ERROR_LENGTH = 500;
 
     private final JdbcTemplate jdbc;
@@ -78,10 +81,16 @@ public class NotificationDispatcher {
     }
 
     record DueRow(long id, long userId, Long tripId, NotificationType type, String payload, String coalesceKey,
-                  int attempts) {
+                  int attempts, Instant expiresAt) {
+
+        DueRow(long id, long userId, Long tripId, NotificationType type, String payload, String coalesceKey,
+               int attempts) {
+            this(id, userId, tripId, type, payload, coalesceKey, attempts, null);
+        }
     }
 
-    private record GroupKey(long userId, Long tripId, boolean countdown) {
+    /** {@code tripId} null với bản tin sáng (gom mọi chuyến). */
+    private record GroupKey(long userId, Long tripId, boolean daily) {
     }
 
     @Scheduled(fixedDelayString = "${app.notifications.dispatch-interval-ms:10000}", initialDelay = 15_000)
@@ -129,7 +138,7 @@ public class NotificationDispatcher {
     private void releaseStuck(Instant now) {
         int released = jdbc.update("""
                         UPDATE notifications SET status = 'PENDING', claimed_at = NULL, updated_at = ?
-                        WHERE status = 'SENDING' AND claimed_at < ?
+                        WHERE medium = 'EMAIL' AND status = 'SENDING' AND claimed_at < ?
                         """,
                 Db.utc(now), Db.utc(now.minus(STUCK_AFTER)));
         if (released > 0) {
@@ -141,9 +150,10 @@ public class NotificationDispatcher {
     private int sentEmailsToday(Instant now) {
         Instant startOfDay = LocalDate.now(clock).atStartOfDay(clock.getZone()).toInstant();
         Integer count = jdbc.queryForObject("""
-                        SELECT COUNT(DISTINCT user_id, COALESCE(trip_id, 0), sent_at) FROM notifications
-                        WHERE status = 'SENT' AND sent_at >= ?
-                        """,
+                        SELECT COUNT(DISTINCT user_id, CASE WHEN %s THEN 0 ELSE COALESCE(trip_id, 0) END, sent_at)
+                        FROM notifications
+                        WHERE medium = 'EMAIL' AND status = 'SENT' AND sent_at >= ?
+                        """.formatted(DAILY_SQL),
                 Integer.class, Db.utc(startOfDay));
         return count == null ? 0 : count;
     }
@@ -151,34 +161,37 @@ public class NotificationDispatcher {
     private Map<GroupKey, List<DueRow>> claim(Instant now, int maxGroups) {
         Map<GroupKey, List<DueRow>> result = tx.execute(status -> {
             List<GroupKey> keys = jdbc.query("""
-                            SELECT user_id, trip_id, (type = 'COUNTDOWN') AS is_countdown
+                            SELECT user_id, CASE WHEN %1$s THEN NULL ELSE trip_id END AS group_trip,
+                                   (%1$s) AS is_daily
                             FROM notifications
-                            WHERE status = 'PENDING'
-                            GROUP BY user_id, trip_id, is_countdown
+                            WHERE medium = 'EMAIL' AND status = 'PENDING'
+                            GROUP BY user_id, group_trip, is_daily
                             HAVING MIN(send_after) <= ?
                             ORDER BY MIN(send_after)
                             LIMIT ?
-                            """,
-                    (rs, i) -> new GroupKey(rs.getLong("user_id"), (Long) rs.getObject("trip_id", Long.class),
-                            rs.getBoolean("is_countdown")),
+                            """.formatted(DAILY_SQL),
+                    (rs, i) -> new GroupKey(rs.getLong("user_id"), (Long) rs.getObject("group_trip", Long.class),
+                            rs.getBoolean("is_daily")),
                     Db.utc(now), maxGroups);
 
             Map<GroupKey, List<DueRow>> claimed = new HashMap<>();
             List<Long> ids = new ArrayList<>();
             for (GroupKey key : keys) {
                 List<DueRow> rows = jdbc.query("""
-                                SELECT id, user_id, trip_id, type, payload, coalesce_key, attempts
+                                SELECT id, user_id, trip_id, type, payload, coalesce_key, attempts, expires_at
                                 FROM notifications
-                                WHERE status = 'PENDING' AND user_id = ? AND trip_id <=> ?
-                                  AND (type = 'COUNTDOWN') = ?
+                                WHERE medium = 'EMAIL' AND status = 'PENDING' AND user_id = ?
+                                  AND (%1$s) = ?
+                                  AND (? OR trip_id <=> ?)
                                 ORDER BY id
                                 FOR UPDATE SKIP LOCKED
-                                """,
+                                """.formatted(DAILY_SQL),
                         (rs, i) -> new DueRow(rs.getLong("id"), rs.getLong("user_id"),
                                 (Long) rs.getObject("trip_id", Long.class),
                                 NotificationType.valueOf(rs.getString("type")), rs.getString("payload"),
-                                rs.getString("coalesce_key"), rs.getInt("attempts")),
-                        key.userId(), key.tripId(), key.countdown());
+                                rs.getString("coalesce_key"), rs.getInt("attempts"),
+                                Db.instant(rs.getObject("expires_at", LocalDateTime.class))),
+                        key.userId(), key.daily(), key.daily(), key.tripId());
                 if (!rows.isEmpty()) {
                     claimed.put(key, rows);
                     rows.forEach(row -> ids.add(row.id()));
@@ -213,19 +226,25 @@ public class NotificationDispatcher {
             return Outcome.SKIPPED;
         }
 
-        boolean muted = preferences.isTripMuted(key.tripId(), key.userId());
+        Instant now = clock.instant();
+        Map<Long, Boolean> mutedTrips = new HashMap<>();
+        List<DueRow> expired = new ArrayList<>();
         List<DueRow> categoryOff = new ArrayList<>();
         List<DueRow> mutedRows = new ArrayList<>();
         List<DueRow> candidates = new ArrayList<>();
         for (DueRow row : rows) {
-            if (!prefs.isCategoryEnabled(row.type().category())) {
+            if (row.expiresAt() != null && !now.isBefore(row.expiresAt())) {
+                expired.add(row);
+            } else if (!prefs.isCategoryEnabled(row.type().category())) {
                 categoryOff.add(row);
-            } else if (muted && row.type().respectsTripMute()) {
+            } else if (row.type().respectsTripMute() && row.tripId() != null && mutedTrips.computeIfAbsent(
+                    row.tripId(), tripId -> preferences.isTripMuted(tripId, key.userId()))) {
                 mutedRows.add(row);
             } else {
                 candidates.add(row);
             }
         }
+        finish(expired, NotificationStatus.SKIPPED, "EXPIRED");
         finish(categoryOff, NotificationStatus.SKIPPED, "CATEGORY_DISABLED");
         finish(mutedRows, NotificationStatus.SKIPPED, "TRIP_MUTED");
 
@@ -244,8 +263,8 @@ public class NotificationDispatcher {
             String tripTitle = key.tripId() == null ? null
                     : tripRepository.findById(key.tripId()).map(Trip::getTitle).orElse(null);
             mailGateway.send(mailBuilder.group(new GroupMail(key.userId(), to, key.tripId(), tripTitle,
-                    key.countdown() ? NotificationChannel.COUNTDOWN : NotificationChannel.DIGEST,
-                    toSend.stream().map(row -> new GroupRow(row.type(), row.payload())).toList())));
+                    key.daily() ? NotificationChannel.DAILY : NotificationChannel.DIGEST,
+                    toSend.stream().map(row -> new GroupRow(row.type(), row.tripId(), row.payload())).toList())));
         } catch (BusinessException e) {   // MAIL_NOT_CONFIGURED: không thử lại
             finish(toSend, NotificationStatus.SKIPPED, "MAIL_DISABLED");
             return Outcome.SKIPPED;

@@ -11,7 +11,7 @@ export interface AuthContextValue {
   /** Xóa phiên (vd token hết hạn): trang cần đăng nhập sẽ đưa về /login, giữ returnTo. */
   signOut: () => void
   /** Người dùng tự bấm Đăng xuất: trang cần đăng nhập sẽ đưa về landing (/). */
-  logout: () => void
+  logout: () => Promise<void>
   /** Đăng xuất mọi thiết bị (thu hồi mọi phiên ở server), rồi về landing. */
   logoutAll: () => Promise<void>
   /** true sau khi tự đăng xuất (đến khi đăng nhập lại) */

@@ -10,6 +10,8 @@ interface ImportMetaEnv {
   readonly VITE_CONTACT_ZALO?: string
   /** Gmail nhận liên hệ ở landing */
   readonly VITE_CONTACT_EMAIL?: string
+  /** "true" = đăng ký service worker cả khi chạy dev (mặc định chỉ bản build) */
+  readonly VITE_SW_DEV?: string
 }
 
 interface ImportMeta {

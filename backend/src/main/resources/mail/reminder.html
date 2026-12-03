@@ -1,0 +1,15 @@
+<!--/* 1 khối "nhắc chốt ngày" trong bản tin sáng (docs/sdd-pwa-push.md §3.2) */-->
+<p style="margin:0 0 4px 0;color:#8a7380;" th:text="${tripTitle}">Đà Lạt</p>
+<h2 style="margin:0 0 12px 0;font-size:19px;line-height:1.35;color:#3a2430;" th:text="${headline}">📅 Đà Lạt chưa chốt ngày</h2>
+<p style="margin:0 0 12px 0;" th:text="${message}">5/8 người đã điền · đang chờ Mai, Lan, Vy</p>
+<p th:if="${bestText != null}" style="margin:0 0 16px 0;padding:12px 14px;border-radius:14px;background:#fcf7f9;font-size:14px;"
+   th:text="${bestText}">Khung tốt nhất hiện tại: 13–15/12 · 6/8 người rảnh</p>
+<p style="margin:0;" th:if="${buttonUrl != null}">
+  <a th:href="${buttonUrl}" th:text="${buttonLabel}"
+     style="display:inline-block;background:#e25c72;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px;">
+    Điền lịch rảnh
+  </a>
+</p>
+<p style="margin:12px 0 0 0;font-size:12px;" th:if="${muteUrl != null}">
+  <a th:href="${muteUrl}" style="color:#8a7380;">Tắt email của chuyến này</a>
+</p>

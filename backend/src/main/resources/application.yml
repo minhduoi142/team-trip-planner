@@ -86,7 +86,19 @@ app:
     # Gmail cá nhân ~500 người nhận/ngày (vượt bị khoá gửi 24h) → chừa biên
     daily-limit: ${NOTIFY_DAILY_LIMIT:400}
     countdown-days: ${NOTIFY_COUNTDOWN_DAYS:7,3,1,0}
+    # Giờ gửi bản tin sáng (đếm ngược + nhắc chốt ngày, docs/sdd-pwa-push.md)
     countdown-cron: ${NOTIFY_COUNTDOWN_CRON:0 0 8 * * *}
+    # Đếm ngược cho chuyến khởi hành trong vòng bao nhiêu ngày tới (thông báo điện thoại: mỗi ngày)
+    countdown-max-days: 365
+    # Email đếm ngược hằng ngày trong N ngày cuối; xa hơn thì 1 email/tuần (+ các mốc ở countdown-days). 0 = luôn hằng ngày
+    countdown-email-daily-days: ${NOTIFY_COUNTDOWN_EMAIL_DAILY_DAYS:30}
+    # Nhắc nhóm chưa chốt ngày
+    reminder:
+      enabled: ${NOTIFY_DATE_REMINDER_ENABLED:true}
+      weekly-after-idle-days: 14
+      stop-after-idle-days: 60
+      weekly-day: MONDAY
+      ready-ratio: 0.7
   # Dự báo thời tiết Open-Meteo (docs/sdd-weather.md). Không cần key với gói miễn phí (phi thương mại).
   weather:
     enabled: ${WEATHER_ENABLED:true}
@@ -111,6 +123,21 @@ app:
     max-connections-per-user: ${CHAT_MAX_CONNECTIONS_PER_USER:5}
     edit-window-minutes: ${CHAT_EDIT_WINDOW_MINUTES:15}
     link-preview-enabled: ${CHAT_LINK_PREVIEW_ENABLED:true}
+  # Thông báo đẩy Web Push (docs/sdd-pwa-push.md). Thiếu khoá VAPID = tắt (FE ẩn nút bật thông báo).
+  # Tạo khoá 1 lần: npx web-push generate-vapid-keys. KHÔNG đổi khoá sau khi người dùng đã bật.
+  push:
+    enabled: ${PUSH_ENABLED:true}
+    vapid-public-key: ${PUSH_VAPID_PUBLIC_KEY:}
+    vapid-private-key: ${PUSH_VAPID_PRIVATE_KEY:}
+    # mailto:… hoặc https://… (dịch vụ đẩy dùng để liên hệ khi có sự cố)
+    vapid-subject: ${PUSH_VAPID_SUBJECT:${app.frontend-url}}
+    # Chỉ gửi tới máy chủ của các dịch vụ đẩy này (chặn SSRF: endpoint do trình duyệt gửi lên)
+    allowed-hosts: ${PUSH_ALLOWED_HOSTS:fcm.googleapis.com,updates.push.services.mozilla.com,web.push.apple.com,*.push.apple.com,*.notify.windows.com}
+    dispatch-interval-ms: ${PUSH_DISPATCH_INTERVAL_MS:3000}
+    max-devices-per-user: 10
+    max-per-user-per-day: 50
+    connect-timeout-ms: 3000
+    read-timeout-ms: 5000
   # Tóm tắt chat bằng AI (docs/sdd-chat-summary.md). Chỉ gói free; nhà cung cấp nào có key thì dùng, thử theo thứ tự.
   ai:
     enabled: ${AI_ENABLED:false}

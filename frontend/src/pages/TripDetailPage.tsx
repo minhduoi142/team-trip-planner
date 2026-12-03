@@ -15,6 +15,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { AlbumTab } from '@/components/album/AlbumTab'
 import { AvailabilityTab } from '@/components/availability/AvailabilityTab'
+import { PushInviteCard } from '@/components/push/PushInviteCard'
 import { ChatAiEnableDialog, ChatAiMenuItem } from '@/components/chat/ChatAiControls'
 import { ChatTab } from '@/components/chat/ChatTab'
 import { PrepareTab } from '@/components/checklist/PrepareTab'
@@ -221,7 +222,7 @@ export function TripDetailPage() {
       </div>
 
       <Tabs value={tab} onValueChange={changeTab}>
-        <div className="sticky top-16 z-20 -mx-4 bg-background px-4 py-2 sm:-mx-6 sm:px-6">
+        <div className="sticky top-header z-20 -mx-4 bg-background px-4 py-2 sm:-mx-6 sm:px-6">
           <div className="no-scrollbar scroll-fade-x overflow-x-auto">
             <TabsList
               ref={tabsListRef}
@@ -252,6 +253,7 @@ export function TripDetailPage() {
 
         <TabsContent value="overview" className="mt-4 grid gap-6 md:grid-cols-5">
           <div className="space-y-6 md:col-span-3">
+            <PushInviteCard />
             {data.description && (
               <Card>
                 <CardHeader>
@@ -282,7 +284,8 @@ export function TripDetailPage() {
           {user && <ChatTab tripId={data.id} myUserId={user.id} isOwner={isOwner} />}
         </TabsContent>
 
-        <TabsContent value="availability" className="mt-4">
+        <TabsContent value="availability" className="mt-4 grid gap-4">
+          {!data.startDate && <PushInviteCard />}
           {user && (
             <AvailabilityTab
               tripId={data.id}

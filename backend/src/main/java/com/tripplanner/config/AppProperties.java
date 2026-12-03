@@ -10,7 +10,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 public record AppProperties(Jwt jwt, Auth auth, Google google, Cors cors, String timezone, Storage storage,
                             String frontendUrl, String publicBaseUrl, Mail mail, Notifications notifications,
-                            Weather weather, Chat chat, Ai ai) {
+                            Weather weather, Chat chat, Ai ai, Push push) {
 
     /**
      * AI bên ngoài (docs/sdd-chat-summary.md). {@code providers}: thứ tự = thứ tự thử; nhà cung cấp thiếu key thì tự bỏ
@@ -62,7 +62,55 @@ public record AppProperties(Jwt jwt, Auth auth, Google google, Cors cors, String
      * job @Scheduled của thông báo; test gọi trực tiếp {@code runOnce()}.
      */
     public record Notifications(boolean schedulerEnabled, long dispatchIntervalMs, int batchSize, int dailyLimit,
-                         int delayMinutes, List<Integer> countdownDays, String countdownCron) {
+                         int delayMinutes, List<Integer> countdownDays, String countdownCron,
+                         int countdownMaxDays, int countdownEmailDailyDays, Reminder reminder) {
+
+        public Notifications {
+            countdownDays = countdownDays == null ? List.of() : List.copyOf(countdownDays);
+            countdownMaxDays = countdownMaxDays <= 0 ? 365 : countdownMaxDays;
+            if (reminder == null) {
+                reminder = new Reminder(true, 14, 60, java.time.DayOfWeek.MONDAY, 0.7);
+            }
+        }
+    }
+
+    /**
+     * Nhắc chốt ngày (docs/sdd-pwa-push.md §3.2): nhóm im ắng quá {@code weeklyAfterIdleDays} ngày thì chỉ nhắc vào
+     * {@code weeklyDay}, quá {@code stopAfterIdleDays} thì dừng; Trưởng nhóm được báo "đủ người để chốt" khi khung tốt
+     * nhất có ≥ {@code readyRatio} thành viên rảnh.
+     */
+    public record Reminder(boolean enabled, int weeklyAfterIdleDays, int stopAfterIdleDays,
+                           java.time.DayOfWeek weeklyDay, double readyRatio) {
+
+        public Reminder {
+            if (weeklyDay == null) {
+                weeklyDay = java.time.DayOfWeek.MONDAY;
+            }
+        }
+    }
+
+    /**
+     * Web Push (docs/sdd-pwa-push.md §5.11). Khoá VAPID dạng base64url: public = điểm P-256 không nén (65 byte),
+     * private = số bí mật d (32 byte). {@code vapidSubject}: {@code mailto:…} hoặc {@code https://…}.
+     */
+    public record Push(boolean enabled, String vapidPublicKey, String vapidPrivateKey, String vapidSubject,
+                       List<String> allowedHosts, long dispatchIntervalMs, int maxDevicesPerUser,
+                       int maxPerUserPerDay, int connectTimeoutMs, int readTimeoutMs) {
+
+        public Push {
+            allowedHosts = allowedHosts == null ? List.of() : allowedHosts.stream()
+                    .map(String::trim).filter(h -> !h.isEmpty()).map(String::toLowerCase).toList();
+            maxDevicesPerUser = maxDevicesPerUser <= 0 ? 10 : maxDevicesPerUser;
+            maxPerUserPerDay = maxPerUserPerDay <= 0 ? 50 : maxPerUserPerDay;
+            connectTimeoutMs = connectTimeoutMs <= 0 ? 3000 : connectTimeoutMs;
+            readTimeoutMs = readTimeoutMs <= 0 ? 5000 : readTimeoutMs;
+        }
+
+        /** Bật + có đủ cặp khoá VAPID. */
+        public boolean isConfigured() {
+            return enabled && vapidPublicKey != null && !vapidPublicKey.isBlank()
+                    && vapidPrivateKey != null && !vapidPrivateKey.isBlank();
+        }
     }
 
     /**

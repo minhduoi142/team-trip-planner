@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Trip Planner – Lên kèo đi chơi cùng cả nhóm",
+  "short_name": "Trip Planner",
+  "description": "Chốt ngày rảnh, lịch trình, chia tiền và đếm ngược chuyến đi cùng cả nhóm.",
+  "lang": "vi",
+  "start_url": "/trips?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff8fb",
+  "theme_color": "#e65d76",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,5 @@
+<!--/* Bản tin sáng: các khối đã render sẵn (countdown / reminder), khối gấp nhất trước */-->
+<th:block th:each="section, stat : ${sections}">
+  <div th:unless="${stat.first}" style="margin:28px 0;border-top:1px dashed #ecd3dd;"></div>
+  <div th:utext="${section.html()}">khối</div>
+</th:block>

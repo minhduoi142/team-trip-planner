@@ -43,7 +43,8 @@ public final class DigestItemFormatter {
             case SETTLEMENT_REJECTED -> new DigestItem(
                     text(p, "toName") + " đã huỷ khoản " + FMT.money(p.path("amount").asLong())
                             + " bạn ghi là đã chuyển", "Kiểm tra lại với " + text(p, "toName") + " nhé");
-            case COUNTDOWN -> throw new IllegalArgumentException("COUNTDOWN không nằm trong email tóm tắt");
+            case COUNTDOWN, DATE_REMINDER, DATE_REMINDER_FINAL ->
+                    throw new IllegalArgumentException(type + " thuộc bản tin sáng, không nằm trong email tóm tắt");
         };
     }
 

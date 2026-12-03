@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { toast } from 'sonner'
 import { authApi } from '@/api/auth'
 import { UNAUTHORIZED_EVENT } from '@/lib/api'
+import { disableThisDevice } from '@/lib/pushDevice'
 import { queryClient } from '@/lib/queryClient'
 import { refreshErrorCode, refreshSession, SESSION_EVENT } from '@/lib/session'
 import { sessionHint, tokenStorage } from '@/lib/token'
@@ -47,8 +48,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applySession],
   )
 
-  /** Bấm Đăng xuất: thu hồi họ refresh token ở server (best-effort), rồi về landing. */
-  const logout = useCallback(() => {
+  /**
+   * Bấm Đăng xuất: tắt thông báo đẩy của máy này (cần token còn hiệu lực, tối đa ~2 giây, lỗi mạng vẫn đăng xuất),
+   * thu hồi họ refresh token ở server (best-effort), rồi về landing.
+   */
+  const logout = useCallback(async () => {
+    await disableThisDevice().catch(() => undefined)
     void authApi.logout().catch(() => undefined)
     signOut()
     setLoggedOut(true)
@@ -58,6 +63,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Đăng xuất mọi thiết bị: thu hồi mọi phiên của tài khoản ở server. */
   const logoutAll = useCallback(async () => {
     await authApi.logoutAll()
+    // Server đã xoá mọi đăng ký push của tài khoản; chỉ còn dọn phía trình duyệt
+    await disableThisDevice({ callServer: false }).catch(() => undefined)
     signOut()
     setLoggedOut(true)
     channel?.postMessage('logout' satisfies TabMessage)

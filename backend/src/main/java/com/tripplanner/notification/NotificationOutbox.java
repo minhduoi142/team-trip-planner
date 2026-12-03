@@ -38,7 +38,25 @@ public class NotificationOutbox {
      * @param dedupKey  khoá idempotent vĩnh viễn: đã có thì bỏ qua (INSERT IGNORE)
      */
     public record NewNotification(long userId, Long tripId, NotificationType type, Map<String, ?> payload,
-                                  String dedupKey, String coalesceKey, Instant sendAfter) {
+                                  String dedupKey, String coalesceKey, Instant sendAfter,
+                                  NotificationMedium medium, Instant expiresAt) {
+
+        /** Email, không hết hạn (các sự kiện N2 như cũ). */
+        public NewNotification(long userId, Long tripId, NotificationType type, Map<String, ?> payload,
+                               String dedupKey, String coalesceKey, Instant sendAfter) {
+            this(userId, tripId, type, payload, dedupKey, coalesceKey, sendAfter, NotificationMedium.EMAIL, null);
+        }
+
+        public NewNotification {
+            if (medium == null) {
+                medium = NotificationMedium.EMAIL;
+            }
+        }
+
+        public NewNotification withMedium(NotificationMedium other) {
+            return new NewNotification(userId, tripId, type, payload, dedupKey, coalesceKey, sendAfter, other,
+                    expiresAt);
+        }
     }
 
     /** @return true nếu đã chèn dòng mới (false: trùng dedup_key hoặc lỗi đã được log) */
@@ -49,12 +67,13 @@ public class NotificationOutbox {
                     : now.plusSeconds(delaySeconds);
             int inserted = jdbc.update("""
                             INSERT IGNORE INTO notifications
-                                (user_id, trip_id, type, payload, dedup_key, coalesce_key, status, send_after,
-                                 attempts, created_at, updated_at)
-                            VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, 0, ?, ?)
+                                (user_id, trip_id, type, medium, payload, dedup_key, coalesce_key, status, send_after,
+                                 expires_at, attempts, created_at, updated_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, 0, ?, ?)
                             """,
-                    n.userId(), n.tripId(), n.type().name(), objectMapper.writeValueAsString(n.payload()),
-                    n.dedupKey(), n.coalesceKey(), Db.utc(sendAfter), Db.utc(now), Db.utc(now));
+                    n.userId(), n.tripId(), n.type().name(), n.medium().name(),
+                    objectMapper.writeValueAsString(n.payload()), n.dedupKey(), n.coalesceKey(), Db.utc(sendAfter),
+                    n.expiresAt() == null ? null : Db.utc(n.expiresAt()), Db.utc(now), Db.utc(now));
             return inserted > 0;
         } catch (JsonProcessingException | RuntimeException e) {
             log.error("Không ghi được thông báo {} cho user {}: {}", n.type(), n.userId(), e.getMessage(), e);
@@ -69,7 +88,7 @@ public class NotificationOutbox {
     public record PendingRef(long id, NotificationType type) {
     }
 
-    /** Mới nhất trước. */
+    /** Mọi đường gửi, mới nhất trước. */
     public List<PendingRef> findPending(String coalesceKey, long userId) {
         return jdbc.query("""
                         SELECT id, type FROM notifications
@@ -80,13 +99,34 @@ public class NotificationOutbox {
                 coalesceKey, userId);
     }
 
-    /** Người này đã từng nhận email về cùng coalesce_key chưa. */
+    /** Một đường gửi, mới nhất trước (gộp/huỷ email và push độc lập với nhau). */
+    public List<PendingRef> findPending(String coalesceKey, long userId, NotificationMedium medium) {
+        return jdbc.query("""
+                        SELECT id, type FROM notifications
+                        WHERE coalesce_key = ? AND user_id = ? AND medium = ? AND status = 'PENDING'
+                        ORDER BY id DESC
+                        """,
+                (rs, i) -> new PendingRef(rs.getLong("id"), NotificationType.valueOf(rs.getString("type"))),
+                coalesceKey, userId, medium.name());
+    }
+
+    /** Người này đã từng nhận (email hoặc thông báo điện thoại) về cùng coalesce_key chưa. */
     public boolean wasSent(String coalesceKey, long userId) {
         Boolean sent = jdbc.queryForObject("""
                         SELECT EXISTS(SELECT 1 FROM notifications
                                       WHERE coalesce_key = ? AND user_id = ? AND status = 'SENT')
                         """,
                 Boolean.class, coalesceKey, userId);
+        return Boolean.TRUE.equals(sent);
+    }
+
+    /** Như {@link #wasSent(String, long)} nhưng chỉ xét 1 đường gửi. */
+    public boolean wasSent(String coalesceKey, long userId, NotificationMedium medium) {
+        Boolean sent = jdbc.queryForObject("""
+                        SELECT EXISTS(SELECT 1 FROM notifications
+                                      WHERE coalesce_key = ? AND user_id = ? AND medium = ? AND status = 'SENT')
+                        """,
+                Boolean.class, coalesceKey, userId, medium.name());
         return Boolean.TRUE.equals(sent);
     }
 
@@ -115,7 +155,7 @@ public class NotificationOutbox {
         cancel(findPending(coalesceKey, userId).stream().map(PendingRef::id).toList(), reason);
     }
 
-    /** Tắt email 1 chuyến: huỷ các dòng đang chờ của người đó trong chuyến (trừ YOU_WERE_REMOVED). */
+    /** Tắt thông báo 1 chuyến: huỷ các dòng (email + push) đang chờ của người đó trong chuyến (trừ YOU_WERE_REMOVED). */
     public int cancelPendingForTrip(long userId, long tripId, String reason) {
         return jdbc.update("""
                         UPDATE notifications SET status = 'CANCELLED', last_error = ?, updated_at = ?

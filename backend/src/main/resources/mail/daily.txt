@@ -1,0 +1,5 @@
+[# th:each="section, stat : ${sections}"][# th:unless="${stat.first}"]
+
+────────────
+
+[/][(${section.text()})][/]

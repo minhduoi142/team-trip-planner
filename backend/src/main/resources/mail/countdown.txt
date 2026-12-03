@@ -3,7 +3,9 @@
 
 [(${dateRange})][# th:if="${destination != null}"]
 Điểm đến: [(${destination})][/]
-[# th:if="${!day1Items.isEmpty()}"]
+[# th:if="${hint != null}"]
+💡 [(${hint})]
+[/][# th:if="${!day1Items.isEmpty()}"]
 NGÀY 1
 [# th:each="item : ${day1Items}"]- [(${item.time() != null ? item.time() + ' ' : ''})][(${item.title()})][# th:if="${item.location() != null}"] ([(${item.location()})])[/]
 [/][# th:if="${day1More > 0}"]  và [(${day1More})] hoạt động khác

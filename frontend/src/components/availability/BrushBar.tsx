@@ -38,7 +38,7 @@ export function BrushBar({ brush, onBrushChange, onFillAll, saveState }: BrushBa
   const SaveIcon = save.icon
 
   return (
-    <div className="sticky bottom-4 z-20 mx-auto w-full max-w-lg rounded-surface border border-border bg-card p-2 shadow-overlay">
+    <div className="sticky bottom-safe-4 z-20 mx-auto w-full max-w-lg rounded-surface border border-border bg-card p-2 shadow-overlay">
       <ToggleGroup
         type="single"
         aria-label="Chọn trạng thái để tô"

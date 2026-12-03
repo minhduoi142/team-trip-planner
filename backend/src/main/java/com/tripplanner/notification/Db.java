@@ -9,16 +9,16 @@ import java.time.ZoneOffset;
  * {@code hibernate.jdbc.time_zone=UTC}); JDBC thuần thì truyền/đọc {@link LocalDateTime} theo UTC để Connector/J
  * không tự đổi múi giờ theo JVM.
  */
-final class Db {
+public final class Db {
 
     private Db() {
     }
 
-    static LocalDateTime utc(Instant instant) {
+    public static LocalDateTime utc(Instant instant) {
         return instant == null ? null : LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 
-    static Instant instant(LocalDateTime utc) {
+    public static Instant instant(LocalDateTime utc) {
         return utc == null ? null : utc.toInstant(ZoneOffset.UTC);
     }
 }

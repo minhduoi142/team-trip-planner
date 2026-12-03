@@ -42,11 +42,13 @@ class NotificationDispatcherIntegrationTest extends IntegrationTest {
 
     private long lanId;
     private long tripId;
+    private String lanToken;
 
     @BeforeEach
     void setUp() throws Exception {
         given(mailGateway.isConfigured()).willReturn(true);
         String lan = register("lan", "Lan");
+        lanToken = lan;
         lanId = userId(lan);
         jdbc.update("UPDATE users SET notify_email = 'lan@example.com' WHERE id = ?", lanId);
         tripId = read(mvc.perform(auth(post("/api/v1/trips"), lan)
@@ -195,6 +197,55 @@ class NotificationDispatcherIntegrationTest extends IntegrationTest {
 
         assertThat(dispatcher.runOnce().sent()).isEqualTo(2);
         verify(mailGateway, times(2)).send(any());
+    }
+
+    @Test
+    void dailyBriefGroupsEveryTripOfTheUserIntoOneEmail() throws Exception {
+        long otherTrip = read(mvc.perform(auth(post("/api/v1/trips"), lanToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("title", "Phú Quốc"))))
+                .andExpect(MockMvcResultMatchers.status().isCreated()).andReturn().getResponse()
+                .getContentAsString()).get("id").asLong();
+        enqueue(NotificationType.COUNTDOWN, Map.of("tripTitle", "Đà Lạt", "daysLeft", 20, "level", "FAR",
+                "startDate", "2026-12-24", "hint", "Nhóm chưa có lịch trình, thêm vài địa điểm nhé"), null,
+                minutesFromNow(-1));
+        assertThat(outbox.enqueue(new NewNotification(lanId, otherTrip, NotificationType.DATE_REMINDER,
+                Map.of("tripTitle", "Phú Quốc", "kind", "NOT_RESPONDED", "pushTitle", "📅 Phú Quốc chưa chốt ngày",
+                        "pushBody", "Bạn chưa điền lịch rảnh – mất 1 phút thôi", "buttonLabel", "Điền lịch rảnh"),
+                null, null, minutesFromNow(-1)))).isTrue();
+
+        assertThat(dispatcher.runOnce().sent()).isEqualTo(1);   // 1 email cho cả 2 chuyến
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notifications WHERE status = 'SENT'", Integer.class))
+                .isEqualTo(2);
+        OutgoingEmail mail = sentMail();
+        assertThat(mail.subject()).startsWith("Còn 20 ngày nữa là tới Đà Lạt").endsWith("1 chuyến chưa chốt ngày");
+        assertThat(mail.html()).contains("Nhóm chưa có lịch trình").contains("Phú Quốc chưa chốt ngày")
+                .contains("Điền lịch rảnh").contains("Chỉ nhận email đếm ngược vào các mốc 7-3-1-0");
+        assertThat(mail.text()).contains("Bạn chưa điền lịch rảnh");
+        assertThat(mail.headers().get("List-Unsubscribe")).contains("/notifications/unsubscribe/one-click");
+    }
+
+    @Test
+    void expiredDailyRowIsSkipped() {
+        assertThat(outbox.enqueue(new NewNotification(lanId, tripId, NotificationType.COUNTDOWN,
+                Map.of("tripTitle", "Đà Lạt", "daysLeft", 5), "CD:old", null, minutesFromNow(-120),
+                NotificationMedium.EMAIL, minutesFromNow(-1)))).isTrue();
+        long id = jdbc.queryForObject("SELECT MAX(id) FROM notifications", Long.class);
+
+        assertThat(dispatcher.runOnce().skipped()).isEqualTo(1);
+        assertThat(status(id)).isEqualTo("SKIPPED");
+        assertThat(lastError(id)).isEqualTo("EXPIRED");
+        verify(mailGateway, never()).send(any());
+    }
+
+    @Test
+    void pushRowsAreLeftToThePushDispatcher() {
+        assertThat(outbox.enqueue(new NewNotification(lanId, tripId, NotificationType.MEMBER_JOINED,
+                Map.of("memberName", "Ngọc"), "P:x", null, minutesFromNow(-1), NotificationMedium.PUSH, null)))
+                .isTrue();
+        long id = jdbc.queryForObject("SELECT MAX(id) FROM notifications", Long.class);
+
+        assertThat(dispatcher.runOnce().isEmpty()).isTrue();
+        assertThat(status(id)).isEqualTo("PENDING");
     }
 
     @Test

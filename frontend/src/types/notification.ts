@@ -2,11 +2,20 @@ import type { IsoInstant } from './api'
 
 /** Đồng bộ với backend: com.tripplanner.notification.dto.NotificationDtos */
 
+/** 4 công tắc email cũ bắt buộc; các trường sau có thể bỏ trống (= giữ nguyên) */
 export interface NotificationPrefsRequest {
   emailEnabled: boolean
   countdownEnabled: boolean
   memberEnabled: boolean
   expenseEnabled: boolean
+  planningEnabled?: boolean | null
+  /** true = email đếm ngược mỗi ngày; false = chỉ các mốc 7-3-1-0 */
+  countdownEmailDaily?: boolean | null
+  pushEnabled?: boolean | null
+  pushCountdownEnabled?: boolean | null
+  pushPlanningEnabled?: boolean | null
+  pushMemberEnabled?: boolean | null
+  pushExpenseEnabled?: boolean | null
 }
 
 export interface NotificationSettingsResponse {
@@ -21,6 +30,13 @@ export interface NotificationSettingsResponse {
   countdownEnabled: boolean
   memberEnabled: boolean
   expenseEnabled: boolean
+  planningEnabled: boolean
+  countdownEmailDaily: boolean
+  pushEnabled: boolean
+  pushCountdownEnabled: boolean
+  pushPlanningEnabled: boolean
+  pushMemberEnabled: boolean
+  pushExpenseEnabled: boolean
 }
 
 export interface NotifyEmailRequest {
@@ -39,7 +55,7 @@ export interface UnsubscribeRequest {
   token: string
 }
 
-export type NotificationCategory = 'COUNTDOWN' | 'MEMBER' | 'EXPENSE'
+export type NotificationCategory = 'COUNTDOWN' | 'MEMBER' | 'EXPENSE' | 'PLANNING'
 
 /** Tắt/bật mọi email của 1 chuyến (kể cả đếm ngược) */
 export interface TripMuteRequest {

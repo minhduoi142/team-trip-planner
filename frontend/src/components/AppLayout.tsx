@@ -39,7 +39,7 @@ export function AppLayout() {
   return (
     <div className="relative min-h-svh overflow-x-clip">
       <FloatingBackground density="corners" />
-      <header className="sticky top-0 z-30 border-b border-border bg-background">
+      <header className="sticky top-0 z-30 border-b border-border bg-background pt-safe-top">
         <PageContainer className="flex h-16 items-center justify-between">
           <Link to="/trips" aria-label="Về danh sách chuyến đi" className="rounded-item">
             <BrandLogo />
@@ -62,7 +62,7 @@ export function AppLayout() {
                   <UserRound />
                   Hồ sơ
                 </DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" onSelect={logout}>
+                <DropdownMenuItem variant="destructive" onSelect={() => void logout()}>
                   <LogOut />
                   Đăng xuất
                 </DropdownMenuItem>
@@ -72,7 +72,7 @@ export function AppLayout() {
         </PageContainer>
       </header>
 
-      <PageContainer asMain className="relative z-10 pt-6 pb-16">
+      <PageContainer asMain className="relative z-10 pt-6 pb-safe-16">
         <Outlet />
       </PageContainer>
 

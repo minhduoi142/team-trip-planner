@@ -56,6 +56,12 @@ public class MailRenderer {
         return new Rendered(engine.process("layout.html", page), engine.process("layout.txt", page));
     }
 
+    /** Chỉ render thân (không layout): 1 khối trong bản tin sáng gồm nhiều chuyến. */
+    public Rendered renderBody(String template, Map<String, Object> variables) {
+        Context body = context(variables);
+        return new Rendered(engine.process(template + ".html", body), engine.process(template + ".txt", body).strip());
+    }
+
     private static Context context(Map<String, Object> variables) {
         Context context = new Context(VI);
         context.setVariables(variables);

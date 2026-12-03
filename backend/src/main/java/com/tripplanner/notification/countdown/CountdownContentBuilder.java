@@ -1,5 +1,8 @@
 package com.tripplanner.notification.countdown;
 
+import com.tripplanner.notification.daily.CountdownHints;
+import com.tripplanner.notification.daily.CountdownLevel;
+import com.tripplanner.notification.daily.CountdownPushText;
 import com.tripplanner.tripday.TripDayDressColor;
 import com.tripplanner.weather.WeatherStatus;
 import com.tripplanner.weather.dto.AdviceResponse;
@@ -20,9 +23,9 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Nội dung email đếm ngược (docs/sdd-email-notifications.md §7.3), chụp vào payload lúc tạo: ngày 1 của lịch trình,
- * dress code ngày 1, món chuẩn bị được giao cho người nhận mà chưa xong. Đọc bằng JDBC (chạy trong job, không cần
- * entity).
+ * Nội dung đếm ngược (docs/sdd-email-notifications.md §7.3, docs/sdd-pwa-push.md §3.1), chụp vào payload lúc tạo:
+ * ngày 1 của lịch trình + dress code (chỉ khi còn ≤ 3 ngày), việc chuẩn bị và hành lý của người nhận (≤ 16 ngày),
+ * gợi ý việc nên làm và chữ cho push. Đọc bằng JDBC (chạy trong job, không cần entity).
  */
 @Component
 public class CountdownContentBuilder {
@@ -53,11 +56,16 @@ public class CountdownContentBuilder {
         payload.put("tripTitle", trip.title());
         payload.put("destination", trip.destination());
         payload.put("daysLeft", daysLeft);
+        payload.put("level", CountdownLevel.of(daysLeft).name());
         payload.put("startDate", trip.startDate().toString());
         payload.put("endDate", trip.endDate() == null ? null : trip.endDate().toString());
         payload.put("coverImageUrl", trip.coverImageUrl());
         payload.put("memberCount", memberCount);
-        payload.put("day1", day1(trip.id()));
+        payload.put("day1", CountdownLevel.of(daysLeft).showsDay1() ? day1(trip.id()) : null);
+        payload.put("hasItinerary", Boolean.TRUE.equals(jdbc.queryForObject("""
+                        SELECT EXISTS (SELECT 1 FROM itinerary_items i JOIN trip_days d ON d.id = i.trip_day_id
+                                       WHERE d.trip_id = :tripId)
+                        """, new MapSqlParameterSource("tripId", trip.id()), Boolean.class)));
         List<Map<String, Object>> weatherDays = weatherDays(weather);
         if (!weatherDays.isEmpty()) {
             payload.put("weather", weatherDays);
@@ -94,7 +102,7 @@ public class CountdownContentBuilder {
         return days;
     }
 
-    /** Bản riêng cho 1 người nhận: thêm checklist của họ. */
+    /** Bản riêng cho 1 người nhận: thêm checklist, hành lý, gợi ý và chữ cho push. */
     public Map<String, Object> forRecipient(Map<String, Object> shared, long tripId, long userId) {
         List<Map<String, Object>> items = jdbc.query("""
                         SELECT item_name, quantity FROM trip_checklists
@@ -122,11 +130,67 @@ public class CountdownContentBuilder {
                     return item;
                 });
         Map<String, Object> payload = new LinkedHashMap<>(shared);
-        payload.put("myChecklist", items.subList(0, Math.min(items.size(), MAX_CHECKLIST)));
-        payload.put("myChecklistMore", Math.max(0, items.size() - MAX_CHECKLIST));
-        payload.put("myPacking", packing.subList(0, Math.min(packing.size(), MAX_PACKING)));
-        payload.put("myPackingMore", Math.max(0, packing.size() - MAX_PACKING));
+        int daysLeft = ((Number) shared.get("daysLeft")).intValue();
+        CountdownLevel level = CountdownLevel.of(daysLeft);
+        if (level.showsPreparation()) {
+            payload.put("myChecklist", items.subList(0, Math.min(items.size(), MAX_CHECKLIST)));
+            payload.put("myChecklistMore", Math.max(0, items.size() - MAX_CHECKLIST));
+            payload.put("myPacking", packing.subList(0, Math.min(packing.size(), MAX_PACKING)));
+            payload.put("myPackingMore", Math.max(0, packing.size() - MAX_PACKING));
+        } else {
+            payload.put("myChecklist", List.of());
+            payload.put("myChecklistMore", 0);
+            payload.put("myPacking", List.of());
+            payload.put("myPackingMore", 0);
+        }
+        CountdownHints.Hint hint = CountdownHints.pick(daysLeft,
+                items.stream().map(item -> (String) item.get("itemName")).toList(),
+                Boolean.TRUE.equals(shared.get("hasItinerary")), packing.size());
+        payload.put("hint", hint.text());
+        payload.put("hintKind", hint.kind().name());
+        CountdownPushText.Text push = CountdownPushText.of(daysLeft, place(shared), firstItem(shared),
+                dressTheme(shared), weatherDay1(shared), hint);
+        payload.put("pushTitle", push.title());
+        payload.put("pushBody", push.body());
+        payload.put("pushTab", push.tab());
         return payload;
+    }
+
+    private static String place(Map<String, Object> shared) {
+        Object destination = shared.get("destination");
+        return destination instanceof String d && !d.isBlank() ? d : String.valueOf(shared.get("tripTitle"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String firstItem(Map<String, Object> shared) {
+        if (!(shared.get("day1") instanceof Map<?, ?> day1)
+                || !(day1.get("items") instanceof List<?> items) || items.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> item = (Map<String, Object>) items.get(0);
+        Object time = item.get("time");
+        return (time == null ? "" : time + " ") + item.get("title");
+    }
+
+    private static String dressTheme(Map<String, Object> shared) {
+        if (shared.get("day1") instanceof Map<?, ?> day1 && day1.get("dressTheme") instanceof String theme
+                && !theme.isBlank()) {
+            return theme;
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String weatherDay1(Map<String, Object> shared) {
+        if (!(shared.get("weather") instanceof List<?> days) || days.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> day = (Map<String, Object>) days.get(0);
+        String text = day.get("emoji") + " " + day.get("label");
+        if (day.get("tempMin") instanceof Number min && day.get("tempMax") instanceof Number max) {
+            text += " · " + Math.round(min.doubleValue()) + "–" + Math.round(max.doubleValue()) + "°C";
+        }
+        return text;
     }
 
     /** Ngày 1: các mục lịch trình (tối đa 8) + dress code. null nếu chưa có ngày 1. */

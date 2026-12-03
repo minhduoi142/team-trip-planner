@@ -411,6 +411,26 @@
   }
 }
 
+/*
+ * Vùng an toàn khi mở như app đã cài (PWA, viewport-fit=cover; docs/sdd-pwa-push.md §7.1): tai thỏ / thanh home của
+ * iPhone. Trong trình duyệt thường env() = 0 nên không đổi gì. top-header = ngay dưới header 4rem.
+ */
+@utility pt-safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+@utility pb-safe-16 {
+  padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+}
+
+@utility top-header {
+  top: calc(4rem + env(safe-area-inset-top));
+}
+
+@utility bottom-safe-4 {
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+
 /* Bề mặt kính có chủ đích: chỉ cho header, dock, hero. Card mặc định dùng nền đặc. */
 @utility surface-glass {
   background-color: color-mix(in oklch, var(--card) 90%, transparent);

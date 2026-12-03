@@ -3,6 +3,7 @@
 **Dự án:** Team Trip Planner
 **Phụ thuộc:** Phase 1 (users, trips, trip_members), Phase 3 (trip_days, itinerary, dress code, checklist), Phase 4 (expenses, settlements), refresh token (`SchedulingConfig` đã bật `@EnableScheduling`)
 **Trạng thái:** Đã triển khai đủ N1, N2, N3 (ghi chú triển khai: §5.10, §6.9, §7.6)
+**Cập nhật (V19, `docs/sdd-pwa-push.md`):** `CountdownJob` đã được thay bằng `DailyBriefJob`: email đếm ngược thành **bản tin sáng** gom mọi chuyến của một người (hằng ngày trong 30 ngày cuối, trước đó hằng tuần, cộng mốc 7-3-1-0; ai chọn "Chỉ các mốc" thì như cũ), thêm nhắc chốt ngày (category `PLANNING`), outbox có cột `medium` (EMAIL/PUSH) và `expires_at`. Các mục về N3 bên dưới giữ để tham khảo lịch sử.
 **Migration:** `V9__email_notifications.sql` (toàn bộ schema làm ở Phase N1, N2/N3 không thêm migration)
 
 | Phase | Nội dung | Kết quả nghiệm thu |

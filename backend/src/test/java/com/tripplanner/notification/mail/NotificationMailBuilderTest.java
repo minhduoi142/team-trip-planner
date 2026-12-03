@@ -25,7 +25,7 @@ class NotificationMailBuilderTest {
     private final UnsubscribeTokens tokens = new UnsubscribeTokens("test-only-secret-key-for-unit-tests-0123456789");
     private final NotificationMailBuilder builder = new NotificationMailBuilder(new MailRenderer(), tokens,
             new ObjectMapper(), new AppProperties(null, null, null, null, "Asia/Ho_Chi_Minh", null,
-            FE + "/", BE, null, null, null, null, null));
+            FE + "/", BE, null, null, null, null, null, null));
 
     @Test
     void digestWithSeveralCategoriesGroupsSectionsAndUsesTripScope() {
@@ -90,7 +90,7 @@ class NotificationMailBuilderTest {
     @Test
     void countdownUsesMilestoneHeadlineAndDates() {
         OutgoingEmail mail = builder.group(new GroupMail(5, "lan@example.com", 3L, "Phú Quốc 2026",
-                NotificationChannel.COUNTDOWN, List.of(new GroupRow(NotificationType.COUNTDOWN, """
+                NotificationChannel.DAILY, List.of(new GroupRow(NotificationType.COUNTDOWN, 3L, """
                         {"tripTitle":"Phú Quốc 2026","destination":"Phú Quốc","daysLeft":1,
                          "startDate":"2026-12-05","endDate":"2026-12-08"}"""))));
 
@@ -104,7 +104,7 @@ class NotificationMailBuilderTest {
     @Test
     void countdownShowsDay1DressCodeAndMyChecklist() {
         OutgoingEmail mail = builder.group(new GroupMail(5, "lan@example.com", 3L, "Phú Quốc 2026",
-                NotificationChannel.COUNTDOWN, List.of(new GroupRow(NotificationType.COUNTDOWN, """
+                NotificationChannel.DAILY, List.of(new GroupRow(NotificationType.COUNTDOWN, 3L, """
                         {"tripTitle":"Phú Quốc 2026","destination":"Phú Quốc","daysLeft":3,
                          "startDate":"2026-12-05","endDate":"2026-12-08","coverImageUrl":"https://img.example/c.jpg",
                          "day1":{"items":[{"time":"07:30","title":"Bay VJ321","location":"Tân Sơn Nhất"},
@@ -127,7 +127,7 @@ class NotificationMailBuilderTest {
     @Test
     void countdownShowsMyUnpackedItemsWithLinkToMyList() {
         OutgoingEmail mail = builder.group(new GroupMail(5, "lan@example.com", 3L, "Phú Quốc 2026",
-                NotificationChannel.COUNTDOWN, List.of(new GroupRow(NotificationType.COUNTDOWN, """
+                NotificationChannel.DAILY, List.of(new GroupRow(NotificationType.COUNTDOWN, 3L, """
                         {"tripTitle":"Phú Quốc 2026","daysLeft":1,"startDate":"2026-12-05","endDate":"2026-12-08",
                          "coverImageUrl":"preset:ocean","day1":null,"myChecklist":[],"myChecklistMore":0,
                          "myPacking":[{"itemName":"Sạc dự phòng","quantity":2},{"itemName":"Đồ bơi","quantity":1}],
@@ -145,7 +145,7 @@ class NotificationMailBuilderTest {
     @Test
     void countdownWithoutDay1OrChecklistHidesThoseBlocks() {
         OutgoingEmail mail = builder.group(new GroupMail(5, "lan@example.com", 3L, "Đà Lạt",
-                NotificationChannel.COUNTDOWN, List.of(new GroupRow(NotificationType.COUNTDOWN, """
+                NotificationChannel.DAILY, List.of(new GroupRow(NotificationType.COUNTDOWN, 3L, """
                         {"tripTitle":"Đà Lạt","daysLeft":0,"startDate":"2026-11-24","endDate":"2026-11-26",
                          "coverImageUrl":"preset:ocean","day1":null,"myChecklist":[],"myChecklistMore":0}"""))));
 
@@ -158,7 +158,7 @@ class NotificationMailBuilderTest {
     @Test
     void countdownShowsWeatherDaysAdviceAndOtherPlaces() {
         OutgoingEmail mail = builder.group(new GroupMail(5, "lan@example.com", 3L, "Đà Lạt",
-                NotificationChannel.COUNTDOWN, List.of(new GroupRow(NotificationType.COUNTDOWN, """
+                NotificationChannel.DAILY, List.of(new GroupRow(NotificationType.COUNTDOWN, 3L, """
                         {"tripTitle":"Đà Lạt","destination":"Đà Lạt, Lam Dong, Việt Nam","daysLeft":3,
                          "startDate":"2026-12-04","endDate":"2026-12-06","day1":null,"myChecklist":[],
                          "myChecklistMore":0,

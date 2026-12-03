@@ -27,6 +27,12 @@ app:
     scheduler-enabled: false
   mail:
     from: trip@test.local
+  # Web Push (docs/sdd-pwa-push.md): cặp khoá VAPID CHỈ dùng cho test; WebPushSender bị mock trong IntegrationTest
+  push:
+    enabled: true
+    vapid-public-key: BJbsapK-fnndOJ6LsIAKsGaa2D45Y7Z8aGxhOdNu4X35G_6ndROw6Qm0fo43onDAKl9f0fvL7fhSQwu8lLHaas0
+    vapid-private-key: OVZtYZgsu3HltMnwqsFQX4t90Qv9FbpgWEDwIYXQ4hc
+    vapid-subject: https://trip.test.local
   ai:
     # AiGateway bị mock trong IntegrationTest; key giả chỉ để tính năng được coi là "có sẵn"
     enabled: true

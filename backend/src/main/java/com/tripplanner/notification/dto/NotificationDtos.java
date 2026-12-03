@@ -12,11 +12,30 @@ public final class NotificationDtos {
     private NotificationDtos() {
     }
 
+    /**
+     * 4 công tắc email cũ bắt buộc; các trường thêm ở docs/sdd-pwa-push.md có thể null = giữ nguyên (FE cũ vẫn gửi
+     * được).
+     *
+     * @param countdownEmailDaily true = email đếm ngược mỗi ngày; false = chỉ các mốc 7-3-1-0
+     */
     public record NotificationPrefsRequest(
             @NotNull Boolean emailEnabled,
             @NotNull Boolean countdownEnabled,
             @NotNull Boolean memberEnabled,
-            @NotNull Boolean expenseEnabled) {
+            @NotNull Boolean expenseEnabled,
+            Boolean planningEnabled,
+            Boolean countdownEmailDaily,
+            Boolean pushEnabled,
+            Boolean pushCountdownEnabled,
+            Boolean pushPlanningEnabled,
+            Boolean pushMemberEnabled,
+            Boolean pushExpenseEnabled) {
+
+        public NotificationPrefsRequest(Boolean emailEnabled, Boolean countdownEnabled, Boolean memberEnabled,
+                                        Boolean expenseEnabled) {
+            this(emailEnabled, countdownEnabled, memberEnabled, expenseEnabled, null, null, null, null, null, null,
+                    null);
+        }
     }
 
     /**
@@ -32,7 +51,14 @@ public final class NotificationDtos {
             boolean emailEnabled,
             boolean countdownEnabled,
             boolean memberEnabled,
-            boolean expenseEnabled) {
+            boolean expenseEnabled,
+            boolean planningEnabled,
+            boolean countdownEmailDaily,
+            boolean pushEnabled,
+            boolean pushCountdownEnabled,
+            boolean pushPlanningEnabled,
+            boolean pushMemberEnabled,
+            boolean pushExpenseEnabled) {
     }
 
     public record NotifyEmailRequest(
@@ -53,7 +79,7 @@ public final class NotificationDtos {
 
     /**
      * @param scope     "ALL" | "CATEGORY" | "TRIP"
-     * @param category  "COUNTDOWN" | "MEMBER" | "EXPENSE" khi scope = CATEGORY, ngược lại null
+     * @param category  "COUNTDOWN" | "MEMBER" | "EXPENSE" | "PLANNING" khi scope = CATEGORY, ngược lại null
      * @param tripTitle tên chuyến khi scope = TRIP (null nếu chuyến đã bị xoá)
      */
     public record UnsubscribeResponse(String scope, String category, String tripTitle) {

@@ -1,4 +1,4 @@
-package com.tripplanner.notification.countdown;
+package com.tripplanner.notification.daily;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -21,7 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
-class CountdownJobIntegrationTest extends IntegrationTest {
+class DailyBriefJobIntegrationTest extends IntegrationTest {
 
     private static final LocalDate TODAY = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
 
@@ -29,7 +29,7 @@ class CountdownJobIntegrationTest extends IntegrationTest {
     private MailGateway mailGateway;
 
     @Autowired
-    private CountdownJob job;
+    private DailyBriefJob job;
 
     private long linh;
     private long mai;
@@ -91,19 +91,126 @@ class CountdownJobIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void onlyMilestoneDaysAndLockedTrips() {
-        assertThat(job.runFor(TODAY)).isZero();   // chưa chốt ngày
-
-        lock(TODAY.plusDays(2));
-        assertThat(job.runFor(TODAY)).isZero();   // D-2 không phải mốc
+    void dailyByDefaultOnlyLockedUpcomingTrips() {
+        assertThat(job.runFor(TODAY)).isZero();   // chưa chốt ngày, nhóm mới tạo hôm nay: chưa nhắc
 
         lock(TODAY.minusDays(1));
         assertThat(job.runFor(TODAY)).isZero();   // đã đi rồi
 
+        lock(TODAY.plusDays(2));
+        assertThat(job.runFor(TODAY)).isEqualTo(2);   // D-2: không phải mốc nhưng mặc định nhận hằng ngày
+
         lock(TODAY);
         assertThat(job.runFor(TODAY)).isEqualTo(2);
         assertThat(payload(linh).get("daysLeft").asInt()).isZero();
+        assertThat(payload(linh).get("level").asText()).isEqualTo("TODAY");
         assertThat(payload(linh).get("day1").isNull()).isTrue();   // chưa có ngày 1
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notifications WHERE expires_at IS NULL",
+                Integer.class)).isZero();   // bản tin hết hạn cuối ngày
+    }
+
+    @Test
+    void milestonesOnlyUserAndWeeklyEmailFarAway() {
+        jdbc.update("""
+                INSERT INTO user_notification_prefs
+                    (user_id, email_enabled, countdown_enabled, member_enabled, expense_enabled,
+                     countdown_email_daily, updated_at)
+                VALUES (?, TRUE, TRUE, TRUE, TRUE, FALSE, UTC_TIMESTAMP(6))
+                """, mai);
+        lock(TODAY.plusDays(5));
+        assertThat(job.runFor(TODAY)).isEqualTo(1);   // Mai chỉ nhận các mốc
+        assertThat(recipients()).containsExactly(linh);
+
+        jdbc.update("DELETE FROM notifications");
+        lock(TODAY.plusDays(45));
+        assertThat(job.runFor(TODAY)).isZero();   // > 30 ngày: chỉ ngày chia hết cho 7
+        lock(TODAY.plusDays(42));
+        assertThat(job.runFor(TODAY)).isEqualTo(1);
+        JsonNode far = payload(linh);
+        assertThat(far.get("level").asText()).isEqualTo("FAR");
+        assertThat(far.get("day1").isNull()).isTrue();
+        assertThat(far.get("myChecklist")).isEmpty();
+        assertThat(far.get("hint").asText()).isEqualTo("Nhóm chưa có lịch trình, thêm vài địa điểm nhé");
+        assertThat(far.get("pushTitle").asText()).isEqualTo("⏳ Còn 42 ngày · Phú Quốc");
+    }
+
+    @Test
+    void pushRowsOnlyForMembersWithADevice() {
+        addDevice(mai);
+        lock(TODAY.plusDays(5));
+
+        assertThat(job.runFor(TODAY)).isEqualTo(3);   // 2 email + 1 push
+        assertThat(jdbc.queryForList("""
+                SELECT dedup_key FROM notifications WHERE medium = 'PUSH'
+                """, String.class)).containsExactly("P:CD:" + tripId + ":" + mai + ":" + TODAY.plusDays(5) + ":5");
+        assertThat(job.runFor(TODAY)).isZero();
+    }
+
+    // ---------------------------------------------------------------- nhắc chốt ngày
+
+    @Test
+    void dateReminderIsPersonalised() throws Exception {
+        unlockedSinceYesterday(TODAY.plusDays(10), TODAY.plusDays(20));
+
+        assertThat(job.runFor(TODAY)).isEqualTo(2);
+        assertThat(reminder(linh).get("kind").asText()).isEqualTo("NOT_RESPONDED");
+        assertThat(reminder(mai).get("pushBody").asText()).isEqualTo("Bạn chưa điền lịch rảnh – mất 1 phút thôi");
+        assertThat(job.runFor(TODAY)).isZero();   // chạy lại trong ngày không trùng
+
+        // Mai điền đủ, Linh chưa: Mai thấy "đang chờ Linh"; ngày mai mới có bản tin mới
+        jdbc.update("DELETE FROM notifications");
+        fillAvailability(mai, TODAY.plusDays(10), TODAY.plusDays(20));
+        assertThat(job.runFor(TODAY)).isEqualTo(2);
+        assertThat(reminder(mai).get("kind").asText()).isEqualTo("WAITING");
+        assertThat(reminder(mai).get("pushBody").asText()).isEqualTo("1/2 người đã điền · đang chờ Linh");
+
+        // Cả hai rảnh cả khoảng: Trưởng nhóm được mời chốt
+        jdbc.update("DELETE FROM notifications");
+        fillAvailability(linh, TODAY.plusDays(10), TODAY.plusDays(20));
+        assertThat(job.runFor(TODAY)).isEqualTo(2);
+        assertThat(reminder(linh).get("kind").asText()).isEqualTo("READY");
+        assertThat(reminder(linh).get("pushTitle").asText()).isEqualTo("✅ Phú Quốc 2026 đủ người để chốt");
+        assertThat(reminder(mai).get("kind").asText()).isEqualTo("ALL_RESPONDED");
+    }
+
+    @Test
+    void noPlannedRangeOnlyRemindsTheOwner() {
+        unlockedSinceYesterday(null, null);
+
+        assertThat(job.runFor(TODAY)).isEqualTo(1);
+        assertThat(reminder(linh).get("kind").asText()).isEqualTo("NO_RANGE");
+    }
+
+    @Test
+    void pastPlannedRangeSendsOneFinalNoticeToTheOwner() {
+        unlockedSinceYesterday(TODAY.minusDays(10), TODAY.minusDays(2));
+
+        assertThat(job.runFor(TODAY)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT type FROM notifications", String.class))
+                .isEqualTo("DATE_REMINDER_FINAL");
+        assertThat(job.runFor(TODAY.plusDays(1))).isZero();   // chỉ 1 lần cho khoảng ngày này
+    }
+
+    @Test
+    void quietGroupsAreRemindedLessThenNotAtAll() {
+        unlockedSinceYesterday(TODAY.plusDays(10), TODAY.plusDays(20));
+        idleSince(TODAY.minusDays(30));
+        LocalDate monday = TODAY.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
+        LocalDate tuesday = monday.plusDays(1);
+        assertThat(job.runFor(tuesday)).isZero();   // im lặng > 14 ngày: chỉ thứ Hai
+        assertThat(job.runFor(monday)).isEqualTo(2);
+
+        idleSince(TODAY.minusDays(90));
+        jdbc.update("DELETE FROM notifications");
+        assertThat(job.runFor(monday)).isZero();   // > 60 ngày: thôi nhắc
+    }
+
+    @Test
+    void singleMemberTripsAreNotReminded() {
+        unlockedSinceYesterday(TODAY.plusDays(10), TODAY.plusDays(20));
+        jdbc.update("DELETE FROM trip_members WHERE user_id = ?", mai);
+
+        assertThat(job.runFor(TODAY)).isZero();
     }
 
     @Test
@@ -173,6 +280,51 @@ class CountdownJobIntegrationTest extends IntegrationTest {
 
     // ---------------------------------------------------------------- helpers
 
+    private void unlockedSinceYesterday(LocalDate plannedStart, LocalDate plannedEnd) {
+        jdbc.update("""
+                UPDATE trips SET start_date = NULL, end_date = NULL, planned_start_date = ?, planned_end_date = ?,
+                                 created_at = UTC_TIMESTAMP(6) - INTERVAL 1 DAY
+                WHERE id = ?
+                """, plannedStart, plannedEnd, tripId);
+    }
+
+    /** Đẩy mọi mốc "hoạt động" của nhóm về {@code day}. */
+    private void idleSince(LocalDate day) {
+        jdbc.update("UPDATE trips SET updated_at = ?, created_at = ? WHERE id = ?", day.atTime(1, 0),
+                day.atTime(1, 0), tripId);
+        jdbc.update("UPDATE trip_members SET joined_at = ? WHERE trip_id = ?", day.atTime(1, 0), tripId);
+        jdbc.update("UPDATE member_availabilities SET updated_at = ? WHERE trip_id = ?", day.atTime(1, 0), tripId);
+    }
+
+    private void fillAvailability(long userId, LocalDate from, LocalDate to) {
+        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+            jdbc.update("""
+                    INSERT INTO member_availabilities (trip_id, user_id, avail_date, status, updated_at)
+                    VALUES (?, ?, ?, 'AVAILABLE', UTC_TIMESTAMP(6))
+                    """, tripId, userId, d);
+        }
+    }
+
+    private void addDevice(long userId) {
+        jdbc.update("""
+                INSERT INTO push_subscriptions (user_id, endpoint, endpoint_hash, p256dh, auth_secret, device_label,
+                                                created_at, last_seen_at, failure_count)
+                VALUES (?, CONCAT('https://fcm.googleapis.com/fcm/send/', ?), SHA2(CONCAT('ep', ?), 256), 'k', 'a',
+                        'Android · Chrome', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0)
+                """, userId, userId, userId);
+    }
+
+    private JsonNode reminder(long userId) {
+        try {
+            return read(jdbc.queryForObject("""
+                    SELECT payload FROM notifications WHERE type LIKE 'DATE_REMINDER%' AND user_id = ?
+                    ORDER BY id DESC LIMIT 1
+                    """, String.class, userId));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private void lock(LocalDate start) {
         jdbc.update("UPDATE trips SET start_date = ?, end_date = ? WHERE id = ?", start, start.plusDays(2), tripId);
     }
@@ -199,7 +351,9 @@ class CountdownJobIntegrationTest extends IntegrationTest {
     }
 
     private List<Long> recipients() {
-        return jdbc.queryForList("SELECT user_id FROM notifications WHERE type = 'COUNTDOWN' ORDER BY id", Long.class);
+        return jdbc.queryForList("""
+                SELECT user_id FROM notifications WHERE type = 'COUNTDOWN' AND medium = 'EMAIL' ORDER BY id
+                """, Long.class);
     }
 
     private JsonNode payload(long userId) {

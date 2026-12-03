@@ -46,6 +46,11 @@ public class Notification {
     @Column(name = "type", nullable = false, length = 30)
     private NotificationType type;
 
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "medium", nullable = false, length = 8)
+    private NotificationMedium medium;
+
     @Column(name = "payload", nullable = false, columnDefinition = "JSON")
     private String payload;
 
@@ -62,6 +67,10 @@ public class Notification {
 
     @Column(name = "send_after", nullable = false)
     private Instant sendAfter;
+
+    /** Dòng hằng ngày (bản tin sáng): quá hạn này chưa gửi được thì bỏ (SKIPPED), không gửi tin cũ. */
+    @Column(name = "expires_at")
+    private Instant expiresAt;
 
     @Column(name = "attempts", nullable = false, columnDefinition = "TINYINT")
     private Integer attempts;

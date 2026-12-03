@@ -80,7 +80,14 @@ public class NotificationSettingsService {
                 prefs.isEmailEnabled(),
                 prefs.isCountdownEnabled(),
                 prefs.isMemberEnabled(),
-                prefs.isExpenseEnabled());
+                prefs.isExpenseEnabled(),
+                prefs.isPlanningEnabled(),
+                prefs.isCountdownEmailDaily(),
+                prefs.isPushEnabled(),
+                prefs.isPushCountdownEnabled(),
+                prefs.isPushPlanningEnabled(),
+                prefs.isPushMemberEnabled(),
+                prefs.isPushExpenseEnabled());
     }
 
     @Transactional
@@ -91,6 +98,13 @@ public class NotificationSettingsService {
         prefs.setCountdownEnabled(request.countdownEnabled());
         prefs.setMemberEnabled(request.memberEnabled());
         prefs.setExpenseEnabled(request.expenseEnabled());
+        setIfPresent(request.planningEnabled(), prefs::setPlanningEnabled);
+        setIfPresent(request.countdownEmailDaily(), prefs::setCountdownEmailDaily);
+        setIfPresent(request.pushEnabled(), prefs::setPushEnabled);
+        setIfPresent(request.pushCountdownEnabled(), prefs::setPushCountdownEnabled);
+        setIfPresent(request.pushPlanningEnabled(), prefs::setPushPlanningEnabled);
+        setIfPresent(request.pushMemberEnabled(), prefs::setPushMemberEnabled);
+        setIfPresent(request.pushExpenseEnabled(), prefs::setPushExpenseEnabled);
         prefs.setUpdatedAt(clock.instant());
         prefsRepository.save(prefs);
         return settings(userId);
@@ -145,6 +159,12 @@ public class NotificationSettingsService {
         TripNotificationMuteId id = new TripNotificationMuteId(tripId, userId);
         if (memberRepository.findMember(tripId, userId).isPresent() && !muteRepository.existsById(id)) {
             muteRepository.save(new TripNotificationMute(tripId, userId, clock.instant()));
+        }
+    }
+
+    private static void setIfPresent(Boolean value, Consumer<Boolean> setter) {
+        if (value != null) {
+            setter.accept(value);
         }
     }
 

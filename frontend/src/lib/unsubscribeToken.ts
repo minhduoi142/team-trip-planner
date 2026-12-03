@@ -6,7 +6,7 @@ import type { NotificationCategory } from '@/types/notification'
  */
 export type UnsubscribeScope = { kind: 'ALL' } | { kind: 'CATEGORY'; category: NotificationCategory } | { kind: 'TRIP' }
 
-const CATEGORIES: NotificationCategory[] = ['COUNTDOWN', 'MEMBER', 'EXPENSE']
+const CATEGORIES: NotificationCategory[] = ['COUNTDOWN', 'MEMBER', 'EXPENSE', 'PLANNING']
 
 export function parseUnsubscribeScope(token: string): UnsubscribeScope | null {
   const payload = token.split('.')[0]
@@ -29,4 +29,5 @@ export const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   COUNTDOWN: 'đếm ngược ngày đi',
   MEMBER: 'thành viên vào/rời nhóm',
   EXPENSE: 'chi tiêu và chuyển khoản',
+  PLANNING: 'nhắc chốt ngày',
 }

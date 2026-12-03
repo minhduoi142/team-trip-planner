@@ -97,17 +97,19 @@ public class NotificationEventListener {
             for (long recipient : recipients) {
                 long oldShare = event.oldShares().getOrDefault(recipient, 0L);
                 long newShare = event.newShares().getOrDefault(recipient, 0L);
-                List<PendingRef> pending = outbox.findPending(key, recipient);
-                NotificationType pendingType = pending.isEmpty() ? null : pending.get(0).type();
-                Plan plan = CoalescePlanner.forExpense(event.kind(), pendingType, outbox.wasSent(key, recipient),
-                        oldShare, newShare);
-
                 Map<String, Object> payload = payload(s, "actorName", s.name(event.actorId()));
                 payload.put("expenseTitle", event.title());
                 payload.put("amount", event.amount());
                 payload.put("paidByName", s.name(event.paidById()));
                 payload.put("yourShare", newShare);
-                apply(s, plan, pending, recipient, event.tripId(), key, payload);
+                // Email và thông báo điện thoại gộp/huỷ độc lập: mỗi đường gửi có dòng PENDING riêng
+                for (NotificationMedium medium : NotificationMedium.values()) {
+                    List<PendingRef> pending = outbox.findPending(key, recipient, medium);
+                    NotificationType pendingType = pending.isEmpty() ? null : pending.get(0).type();
+                    Plan plan = CoalescePlanner.forExpense(event.kind(), pendingType,
+                            outbox.wasSent(key, recipient, medium), oldShare, newShare);
+                    apply(s, plan, pending, recipient, event.tripId(), key, payload, medium);
+                }
             }
         });
     }
@@ -152,26 +154,38 @@ public class NotificationEventListener {
     // ---------------------------------------------------------------- helpers
 
     private void apply(Snapshot s, Plan plan, List<PendingRef> pending, long recipient, long tripId, String key,
-                       Map<String, Object> payload) {
+                       Map<String, Object> payload, NotificationMedium medium) {
         List<Long> pendingIds = pending.stream().map(PendingRef::id).toList();
         switch (plan.action()) {
-            case INSERT -> enqueue(s, recipient, tripId, plan.type(), payload, key);
+            case INSERT -> enqueue(s, recipient, tripId, plan.type(), payload, key, medium);
             case UPDATE -> outbox.updatePayload(pendingIds.get(0), payload);
             case CANCEL -> outbox.cancel(pendingIds, REASON_EVENT);
             case CANCEL_AND_INSERT -> {
                 outbox.cancel(pendingIds, REASON_EVENT);
-                enqueue(s, recipient, tripId, plan.type(), payload, key);
+                enqueue(s, recipient, tripId, plan.type(), payload, key, medium);
             }
             case NOOP -> {
             }
         }
     }
 
-    /** Lọc lúc tạo: không có email / đã tắt loại / đã tắt chuyến thì khỏi ghi (dispatcher vẫn kiểm tra lại). */
+    /** Ghi cho mọi đường gửi người này nhận được (email và/hoặc điện thoại). */
     private void enqueue(Snapshot s, long recipient, long tripId, NotificationType type, Map<String, Object> payload,
                          String coalesceKey) {
-        if (s.canReceive(recipient, type)) {
-            outbox.enqueue(new NewNotification(recipient, tripId, type, payload, null, coalesceKey, null));
+        for (NotificationMedium medium : NotificationMedium.values()) {
+            enqueue(s, recipient, tripId, type, payload, coalesceKey, medium);
+        }
+    }
+
+    /**
+     * Lọc lúc tạo: không có email / không có thiết bị / đã tắt loại / đã tắt chuyến thì khỏi ghi (dispatcher vẫn
+     * kiểm tra lại lúc gửi).
+     */
+    private void enqueue(Snapshot s, long recipient, long tripId, NotificationType type, Map<String, Object> payload,
+                         String coalesceKey, NotificationMedium medium) {
+        if (s.canReceive(recipient, type, medium)) {
+            outbox.enqueue(new NewNotification(recipient, tripId, type, payload, null, coalesceKey, null, medium,
+                    null));
         }
     }
 

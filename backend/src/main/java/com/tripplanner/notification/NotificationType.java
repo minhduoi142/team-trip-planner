@@ -6,6 +6,10 @@ package com.tripplanner.notification;
  */
 public enum NotificationType {
     COUNTDOWN(NotificationCategory.COUNTDOWN),
+    /** Nhắc nhóm chưa chốt ngày (docs/sdd-pwa-push.md §3.2). */
+    DATE_REMINDER(NotificationCategory.PLANNING),
+    /** Khoảng ngày dự kiến đã qua / không còn đủ ngày: chỉ Trưởng nhóm, 1 lần. */
+    DATE_REMINDER_FINAL(NotificationCategory.PLANNING),
 
     MEMBER_JOINED(NotificationCategory.MEMBER),
     MEMBER_LEFT(NotificationCategory.MEMBER),
@@ -31,7 +35,12 @@ public enum NotificationType {
     }
 
     public NotificationChannel channel() {
-        return this == COUNTDOWN ? NotificationChannel.COUNTDOWN : NotificationChannel.DIGEST;
+        return isDaily() ? NotificationChannel.DAILY : NotificationChannel.DIGEST;
+    }
+
+    /** Thuộc bản tin sáng: email gom theo người nhận (mọi chuyến), dòng hết hạn cuối ngày. */
+    public boolean isDaily() {
+        return this == COUNTDOWN || this == DATE_REMINDER || this == DATE_REMINDER_FINAL;
     }
 
     /** Tắt thông báo theo chuyến có áp dụng không (người đã bị mời ra không còn quyền tắt/bật). */

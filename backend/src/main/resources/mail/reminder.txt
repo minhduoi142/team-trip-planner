@@ -1,0 +1,7 @@
+[(${tripTitle})]
+[(${headline})]
+
+[(${message})][# th:if="${bestText != null}"]
+[(${bestText})][/][# th:if="${buttonUrl != null}"]
+
+[(${buttonLabel})]: [(${buttonUrl})][/]
