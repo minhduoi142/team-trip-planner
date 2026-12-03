@@ -13,7 +13,9 @@ import com.tripplanner.chat.link.LinkPreviewService.LinkPreviewReady;
 import com.tripplanner.chat.summary.SummaryCache;
 import com.tripplanner.common.BusinessException;
 import com.tripplanner.common.ErrorCode;
+import com.tripplanner.chat.ws.ChatSessionRegistry;
 import com.tripplanner.config.AppProperties;
+import com.tripplanner.notification.event.ChatMessagePosted;
 import com.tripplanner.trip.TripAccessService;
 import com.tripplanner.trip.TripMember;
 import com.tripplanner.trip.TripMemberRepository;
@@ -31,6 +33,8 @@ import java.util.Objects;
 import java.util.stream.IntStream;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -59,11 +63,17 @@ public class ChatService {
     private final SummaryCache summaryCache;
     private final Clock clock;
     private final Duration editWindow;
+    private final ApplicationEventPublisher events;
+    /** Không có khi CHAT_ENABLED=false (không có WebSocket) → coi như không ai đang mở phòng chat. */
+    private final ObjectProvider<ChatSessionRegistry> sessionRegistry;
 
     public ChatService(TripAccessService accessService, TripMemberRepository memberRepository,
                        TripMessageRepository messageRepository, UserRepository userRepository,
                        ChatBroadcaster broadcaster, ChatImageService imageService, LinkPreviewService linkPreviews,
-                       SummaryCache summaryCache, AppProperties properties, Clock clock) {
+                       SummaryCache summaryCache, AppProperties properties, Clock clock,
+                       ApplicationEventPublisher events, ObjectProvider<ChatSessionRegistry> sessionRegistry) {
+        this.events = events;
+        this.sessionRegistry = sessionRegistry;
         this.summaryCache = summaryCache;
         this.imageService = imageService;
         this.linkPreviews = linkPreviews;
@@ -149,6 +159,10 @@ public class ChatService {
         User sender = me.getUser();
         broadcaster.publishAfterCommit(tripId,
                 new ChatEvent("NEW", forRoom(message, sender, false, clientId), null, null));
+        // Thông báo đẩy lên điện thoại (listener BEFORE_COMMIT, nuốt mọi lỗi)
+        ChatSessionRegistry registry = sessionRegistry.getIfAvailable();
+        events.publishEvent(new ChatMessagePosted(tripId, message.getId(), userId, pushPreview(body), images.size(),
+                registry == null ? Set.of() : registry.usersSubscribedTo(tripId)));
         return forViewer(message, sender, false, me, clientId);
     }
 
@@ -263,6 +277,18 @@ public class ChatService {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /** Nội dung xem trước cho thông báo: gọn khoảng trắng, tối đa 120 ký tự (cắt theo code point). */
+    static String pushPreview(String body) {
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+        String text = body.strip().replaceAll("\\s+", " ");
+        if (text.codePointCount(0, text.length()) <= 120) {
+            return text;
+        }
+        return text.substring(0, text.offsetByCodePoints(0, 119)).stripTrailing() + "…";
+    }
 
     private static String cleanBody(String raw) {
         String body = raw == null ? "" : raw.strip();

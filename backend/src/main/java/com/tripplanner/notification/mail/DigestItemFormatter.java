@@ -45,6 +45,7 @@ public final class DigestItemFormatter {
                             + " bạn ghi là đã chuyển", "Kiểm tra lại với " + text(p, "toName") + " nhé");
             case COUNTDOWN, DATE_REMINDER, DATE_REMINDER_FINAL ->
                     throw new IllegalArgumentException(type + " thuộc bản tin sáng, không nằm trong email tóm tắt");
+            case CHAT_MESSAGES -> throw new IllegalArgumentException("Tin chat chỉ đẩy lên điện thoại, không có email");
         };
     }
 

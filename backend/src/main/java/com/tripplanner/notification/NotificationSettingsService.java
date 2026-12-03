@@ -87,7 +87,9 @@ public class NotificationSettingsService {
                 prefs.isPushCountdownEnabled(),
                 prefs.isPushPlanningEnabled(),
                 prefs.isPushMemberEnabled(),
-                prefs.isPushExpenseEnabled());
+                prefs.isPushExpenseEnabled(),
+                prefs.isPushChatEnabled(),
+                prefs.isPushHideContent());
     }
 
     @Transactional
@@ -105,6 +107,8 @@ public class NotificationSettingsService {
         setIfPresent(request.pushPlanningEnabled(), prefs::setPushPlanningEnabled);
         setIfPresent(request.pushMemberEnabled(), prefs::setPushMemberEnabled);
         setIfPresent(request.pushExpenseEnabled(), prefs::setPushExpenseEnabled);
+        setIfPresent(request.pushChatEnabled(), prefs::setPushChatEnabled);
+        setIfPresent(request.pushHideContent(), prefs::setPushHideContent);
         prefs.setUpdatedAt(clock.instant());
         prefsRepository.save(prefs);
         return settings(userId);

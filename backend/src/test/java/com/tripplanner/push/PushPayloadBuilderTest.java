@@ -56,4 +56,40 @@ class PushPayloadBuilderTest {
         assertThat(node.get("url").asText()).isEqualTo("/trips");
         assertThat(node.get("ts").asLong()).isEqualTo(1000);
     }
+    @Test
+    void chatMessagesShowSenderPreviewAndHowManyMore() {
+        JsonNode one = mapper.valueToTree(Map.of("tripTitle", "Đà Lạt", "senderName", "Mai", "preview", "ok 22h nhé",
+                "imageCount", 0, "count", 1));
+        PushContent content = PushPayloadBuilder.build(NotificationType.CHAT_MESSAGES, 12L, one);
+        assertThat(content.title()).isEqualTo("💬 Đà Lạt");
+        assertThat(content.body()).isEqualTo("Mai: ok 22h nhé");
+        assertThat(content.url()).isEqualTo("/trips/12?tab=chat");
+        assertThat(content.tag()).isEqualTo("chat-12");
+        assertThat(content.topic()).isEqualTo("c12");
+        assertThat(content.ttlSeconds()).isEqualTo(3600);
+
+        JsonNode many = mapper.valueToTree(Map.of("tripTitle", "Đà Lạt", "senderName", "Mai",
+                "preview", "x".repeat(300), "imageCount", 0, "count", 4));
+        String body = PushPayloadBuilder.build(NotificationType.CHAT_MESSAGES, 12L, many).body();
+        assertThat(body).startsWith("Mai: xxx").endsWith("… · và 3 tin khác");
+        assertThat(body.codePointCount(0, body.length())).isLessThanOrEqualTo(PushPayloadBuilder.MAX_BODY);
+
+        java.util.Map<String, Object> images = new java.util.HashMap<>(Map.of("tripTitle", "Đà Lạt",
+                "senderName", "Mai", "imageCount", 2, "count", 1));
+        images.put("preview", null);
+        assertThat(PushPayloadBuilder.build(NotificationType.CHAT_MESSAGES, 12L, mapper.valueToTree(images)).body())
+                .isEqualTo("Mai: [2 ảnh]");
+    }
+
+    @Test
+    void hiddenChatContentShowsOnlyTheCount() {
+        JsonNode p = mapper.valueToTree(Map.of("tripTitle", "Đà Lạt", "senderName", "Mai", "preview", "bí mật",
+                "imageCount", 0, "count", 3));
+        PushContent content = PushPayloadBuilder.build(NotificationType.CHAT_MESSAGES, 12L, p, true);
+        assertThat(content.body()).isEqualTo("3 tin nhắn mới");
+        assertThat(content.body()).doesNotContain("Mai").doesNotContain("bí mật");
+        // Chỉ áp dụng cho chat
+        JsonNode joined = mapper.valueToTree(Map.of("tripTitle", "Đà Lạt", "memberName", "Ngọc"));
+        assertThat(PushPayloadBuilder.build(NotificationType.MEMBER_JOINED, 12L, joined, true).body()).contains("Ngọc");
+    }
 }

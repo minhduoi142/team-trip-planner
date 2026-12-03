@@ -1,13 +1,16 @@
 package com.tripplanner.notification;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tripplanner.config.AppProperties;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -128,6 +131,37 @@ public class NotificationOutbox {
                         """,
                 Boolean.class, coalesceKey, userId, medium.name());
         return Boolean.TRUE.equals(sent);
+    }
+
+    /** Dòng PENDING mới nhất cùng coalesce_key của 1 người trên 1 đường gửi, kèm payload (gộp tin chat). */
+    public record PendingPayload(long id, JsonNode payload) {
+    }
+
+    public Optional<PendingPayload> findPendingPayload(String coalesceKey, long userId, NotificationMedium medium) {
+        List<PendingPayload> rows = jdbc.query("""
+                        SELECT id, payload FROM notifications
+                        WHERE coalesce_key = ? AND user_id = ? AND medium = ? AND status = 'PENDING'
+                        ORDER BY id DESC LIMIT 1
+                        """,
+                (rs, i) -> {
+                    try {
+                        return new PendingPayload(rs.getLong("id"), objectMapper.readTree(rs.getString("payload")));
+                    } catch (JsonProcessingException e) {
+                        throw new IllegalStateException("Payload thông báo hỏng", e);
+                    }
+                },
+                coalesceKey, userId, medium.name());
+        return rows.stream().findFirst();
+    }
+
+    /** Lần gần nhất một dòng cùng coalesce_key của người này đã được gửi / đang gửi (null = chưa có). */
+    public Instant lastDispatchedAt(String coalesceKey, long userId, NotificationMedium medium) {
+        LocalDateTime last = jdbc.queryForObject("""
+                        SELECT MAX(updated_at) FROM notifications
+                        WHERE coalesce_key = ? AND user_id = ? AND medium = ? AND status IN ('SENT', 'SENDING')
+                        """,
+                LocalDateTime.class, coalesceKey, userId, medium.name());
+        return last == null ? null : Db.instant(last);
     }
 
     /** Ghi đè payload của dòng còn PENDING (giữ type và send_after: không kéo dài cửa sổ chờ). */

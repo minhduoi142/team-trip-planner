@@ -14,10 +14,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.tripplanner.notification.NotificationEventListener;
 import com.tripplanner.notification.NotificationMedium;
 import com.tripplanner.notification.NotificationOutbox;
 import com.tripplanner.notification.NotificationOutbox.NewNotification;
 import com.tripplanner.notification.NotificationType;
+import com.tripplanner.notification.event.ChatMessagePosted;
 import com.tripplanner.push.WebPushSender.Message;
 import com.tripplanner.push.WebPushSender.Outcome;
 import com.tripplanner.push.WebPushSender.Result;
@@ -25,6 +27,7 @@ import com.tripplanner.support.IntegrationTest;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -44,6 +47,9 @@ class PushIntegrationTest extends IntegrationTest {
 
     @Autowired
     private NotificationOutbox outbox;
+
+    @Autowired
+    private NotificationEventListener listener;
 
     private String linhToken;
     private long linh;
@@ -204,6 +210,93 @@ class PushIntegrationTest extends IntegrationTest {
         given(webPushSender.send(any())).willReturn(Result.of(Outcome.DELIVERED, 201));
         assertThat(dispatcher.runOnce().sent()).isEqualTo(1);
         verify(webPushSender, times(1)).send(any());
+    }
+
+    @Test
+    void chatMessagesArePushedThenCoalescedFor30Seconds() throws Exception {
+        subscribe(linhToken, "https://fcm.googleapis.com/fcm/send/d1");
+        String maiToken = register("mai", "Mai");
+        mvc.perform(auth(post("/api/v1/trips/join/" + inviteCode), maiToken)).andExpect(status().isOk());
+        jdbc.update("DELETE FROM notifications");
+        given(webPushSender.send(any())).willReturn(Result.of(Outcome.DELIVERED, 201));
+
+        say(maiToken, "chào cả nhà");
+        assertThat(dispatcher.runOnce().sent()).isEqualTo(1);
+        ArgumentCaptor<Message> first = ArgumentCaptor.forClass(Message.class);
+        verify(webPushSender).send(first.capture());
+        JsonNode payload = read(new String(first.getValue().payload(), StandardCharsets.UTF_8));
+        assertThat(payload.get("title").asText()).isEqualTo("💬 Đà Lạt");
+        assertThat(payload.get("body").asText()).isEqualTo("Mai: chào cả nhà");
+        assertThat(payload.get("url").asText()).isEqualTo("/trips/" + tripId + "?tab=chat");
+
+        // 3 tin tiếp theo trong 30 giây → 1 dòng chờ, chưa tới giờ gửi
+        say(maiToken, "ai đi");
+        say(maiToken, "ok 22h");
+        say(maiToken, "nhé");
+        assertThat(count("SELECT COUNT(*) FROM notifications WHERE status = 'PENDING' AND type = 'CHAT_MESSAGES'"))
+                .isEqualTo(1);
+        assertThat(dispatcher.runOnce().sent()).isZero();
+
+        jdbc.update("UPDATE notifications SET send_after = UTC_TIMESTAMP(6) - INTERVAL 1 SECOND WHERE status = 'PENDING'");
+        assertThat(dispatcher.runOnce().sent()).isEqualTo(1);
+        ArgumentCaptor<Message> all = ArgumentCaptor.forClass(Message.class);
+        verify(webPushSender, times(2)).send(all.capture());
+        JsonNode merged = read(new String(all.getAllValues().get(1).payload(), StandardCharsets.UTF_8));
+        assertThat(merged.get("body").asText()).isEqualTo("Mai: nhé · và 2 tin khác");
+        // Người gửi không nhận thông báo tin của chính mình
+        assertThat(count("SELECT COUNT(*) FROM notifications WHERE user_id = " + userId(maiToken))).isZero();
+    }
+
+    @Test
+    void noChatPushForPeopleWatchingTheRoomOrWithChatOff() throws Exception {
+        subscribe(linhToken, "https://fcm.googleapis.com/fcm/send/d1");
+        String maiToken = register("mai", "Mai");
+        mvc.perform(auth(post("/api/v1/trips/join/" + inviteCode), maiToken)).andExpect(status().isOk());
+        jdbc.update("DELETE FROM notifications");
+        long mai = userId(maiToken);
+
+        // Linh đang mở phòng chat
+        listener.onChatMessagePosted(new ChatMessagePosted(tripId, 1L, mai, "hi", 0, Set.of(linh)));
+        assertThat(count("SELECT COUNT(*) FROM notifications")).isZero();
+
+        // Linh tắt thông báo chat
+        mvc.perform(auth(put("/api/v1/users/me/notification-settings"), linhToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("emailEnabled", true, "countdownEnabled", true, "memberEnabled", true,
+                                "expenseEnabled", true, "pushChatEnabled", false, "pushHideContent", true))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pushChatEnabled").value(false))
+                .andExpect(jsonPath("$.pushHideContent").value(true));
+        say(maiToken, "hi");
+        assertThat(count("SELECT COUNT(*) FROM notifications")).isZero();
+    }
+
+    @Test
+    void hiddenContentPushShowsOnlyTheCount() throws Exception {
+        subscribe(linhToken, "https://fcm.googleapis.com/fcm/send/d1");
+        String maiToken = register("mai", "Mai");
+        mvc.perform(auth(post("/api/v1/trips/join/" + inviteCode), maiToken)).andExpect(status().isOk());
+        jdbc.update("DELETE FROM notifications");
+        jdbc.update("""
+                INSERT INTO user_notification_prefs (user_id, email_enabled, countdown_enabled, member_enabled,
+                    expense_enabled, push_hide_content, updated_at)
+                VALUES (?, TRUE, TRUE, TRUE, TRUE, TRUE, UTC_TIMESTAMP(6))
+                """, linh);
+        given(webPushSender.send(any())).willReturn(Result.of(Outcome.DELIVERED, 201));
+
+        say(maiToken, "mật khẩu wifi là 123");
+        assertThat(dispatcher.runOnce().sent()).isEqualTo(1);
+        ArgumentCaptor<Message> captor = ArgumentCaptor.forClass(Message.class);
+        verify(webPushSender).send(captor.capture());
+        String json = new String(captor.getValue().payload(), StandardCharsets.UTF_8);
+        assertThat(read(json).get("body").asText()).isEqualTo("Có tin nhắn mới");
+        assertThat(json).doesNotContain("wifi").doesNotContain("Mai");
+    }
+
+    private void say(String token, String body) throws Exception {
+        mvc.perform(auth(post("/api/v1/trips/" + tripId + "/messages"), token)
+                        .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("body", body))))
+                .andExpect(status().isCreated());
     }
 
     // ---------------------------------------------------------------- helpers

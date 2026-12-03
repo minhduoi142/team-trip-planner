@@ -100,6 +100,14 @@ public class ChatSessionRegistry {
         return entry != null && entry.trips.contains(tripId);
     }
 
+    /** Những người đang mở phòng chat của chuyến này (để khỏi đẩy thông báo cho họ, docs/sdd-pwa-push.md §5.9). */
+    public Set<Long> usersSubscribedTo(Long tripId) {
+        return sessions.values().stream()
+                .filter(e -> e.userId != null && e.trips.contains(tripId))
+                .map(e -> e.userId)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
     /** Đóng các phiên có token đã hết hạn (gọi định kỳ). Trả số phiên đã đóng. */
     public int closeExpired() {
         Instant now = clock.instant();

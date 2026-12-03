@@ -31,9 +31,10 @@ public class NotificationAudience {
     /** Ảnh chụp tuỳ chọn của 1 người (không có dòng = {@link #DEFAULT}: mọi thứ bật). */
     public record Prefs(boolean email, boolean countdown, boolean member, boolean expense, boolean planning,
                         boolean countdownEmailDaily, boolean push, boolean pushCountdown, boolean pushMember,
-                        boolean pushExpense, boolean pushPlanning) {
+                        boolean pushExpense, boolean pushPlanning, boolean pushChat) {
 
-        public static final Prefs DEFAULT = new Prefs(true, true, true, true, true, true, true, true, true, true, true);
+        public static final Prefs DEFAULT =
+                new Prefs(true, true, true, true, true, true, true, true, true, true, true, true);
 
         public boolean allows(NotificationCategory category, NotificationMedium medium) {
             if (medium == NotificationMedium.EMAIL) {
@@ -42,6 +43,7 @@ public class NotificationAudience {
                     case MEMBER -> member;
                     case EXPENSE -> expense;
                     case PLANNING -> planning;
+                    case CHAT -> false;   // chat không có email
                 };
             }
             return push && switch (category) {
@@ -49,6 +51,7 @@ public class NotificationAudience {
                 case MEMBER -> pushMember;
                 case EXPENSE -> pushExpense;
                 case PLANNING -> pushPlanning;
+                case CHAT -> pushChat;
             };
         }
     }
@@ -117,7 +120,8 @@ public class NotificationAudience {
             jdbc.query("""
                             SELECT user_id, email_enabled, countdown_enabled, member_enabled, expense_enabled,
                                    planning_enabled, countdown_email_daily, push_enabled, push_countdown_enabled,
-                                   push_member_enabled, push_expense_enabled, push_planning_enabled
+                                   push_member_enabled, push_expense_enabled, push_planning_enabled,
+                                   push_chat_enabled
                             FROM user_notification_prefs WHERE user_id IN (:ids)
                             """, users,
                     rs -> {
@@ -126,7 +130,8 @@ public class NotificationAudience {
                                 rs.getBoolean("expense_enabled"), rs.getBoolean("planning_enabled"),
                                 rs.getBoolean("countdown_email_daily"), rs.getBoolean("push_enabled"),
                                 rs.getBoolean("push_countdown_enabled"), rs.getBoolean("push_member_enabled"),
-                                rs.getBoolean("push_expense_enabled"), rs.getBoolean("push_planning_enabled")));
+                                rs.getBoolean("push_expense_enabled"), rs.getBoolean("push_planning_enabled"),
+                                rs.getBoolean("push_chat_enabled")));
                     });
             withDevice.addAll(jdbc.queryForList(
                     "SELECT DISTINCT user_id FROM push_subscriptions WHERE user_id IN (:ids)", users, Long.class));

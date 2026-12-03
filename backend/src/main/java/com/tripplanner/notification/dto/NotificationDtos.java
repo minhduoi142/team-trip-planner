@@ -29,12 +29,14 @@ public final class NotificationDtos {
             Boolean pushCountdownEnabled,
             Boolean pushPlanningEnabled,
             Boolean pushMemberEnabled,
-            Boolean pushExpenseEnabled) {
+            Boolean pushExpenseEnabled,
+            Boolean pushChatEnabled,
+            Boolean pushHideContent) {
 
         public NotificationPrefsRequest(Boolean emailEnabled, Boolean countdownEnabled, Boolean memberEnabled,
                                         Boolean expenseEnabled) {
             this(emailEnabled, countdownEnabled, memberEnabled, expenseEnabled, null, null, null, null, null, null,
-                    null);
+                    null, null, null);
         }
     }
 
@@ -58,7 +60,9 @@ public final class NotificationDtos {
             boolean pushCountdownEnabled,
             boolean pushPlanningEnabled,
             boolean pushMemberEnabled,
-            boolean pushExpenseEnabled) {
+            boolean pushExpenseEnabled,
+            boolean pushChatEnabled,
+            boolean pushHideContent) {
     }
 
     public record NotifyEmailRequest(

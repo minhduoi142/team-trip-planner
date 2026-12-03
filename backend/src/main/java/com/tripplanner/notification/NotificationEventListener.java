@@ -3,15 +3,21 @@ package com.tripplanner.notification;
 import com.tripplanner.notification.CoalescePlanner.Plan;
 import com.tripplanner.notification.NotificationAudience.Snapshot;
 import com.tripplanner.notification.NotificationOutbox.NewNotification;
+import com.tripplanner.notification.NotificationOutbox.PendingPayload;
 import com.tripplanner.notification.NotificationOutbox.PendingRef;
+import com.tripplanner.notification.event.ChatMessagePosted;
 import com.tripplanner.notification.event.ExpenseChanged;
 import com.tripplanner.notification.event.MemberJoined;
 import com.tripplanner.notification.event.MemberLeft;
 import com.tripplanner.notification.event.SettlementChanged;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -28,13 +34,19 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class NotificationEventListener {
 
     static final String REASON_EVENT = "EVENT_CANCELLED";
+    /** Hai thông báo chat của cùng một chuyến cách nhau ít nhất chừng này. */
+    static final Duration CHAT_COALESCE = Duration.ofSeconds(30);
+    /** Thông báo chat quá 1 giờ chưa tới máy thì bỏ (tin đã cũ). */
+    static final Duration CHAT_TTL = Duration.ofHours(1);
 
     private final NotificationAudience audience;
     private final NotificationOutbox outbox;
+    private final Clock clock;
 
-    public NotificationEventListener(NotificationAudience audience, NotificationOutbox outbox) {
+    public NotificationEventListener(NotificationAudience audience, NotificationOutbox outbox, Clock clock) {
         this.audience = audience;
         this.outbox = outbox;
+        this.clock = clock;
     }
 
     // ---------------------------------------------------------------- thành viên
@@ -149,6 +161,49 @@ public class NotificationEventListener {
                 case CANCELLED_BY_SENDER -> outbox.cancelPending(key, to, REASON_EVENT);
             }
         });
+    }
+
+    // ---------------------------------------------------------------- chat (docs/sdd-pwa-push.md §5.9)
+
+    /**
+     * Mỗi thành viên (trừ người gửi và người đang mở đúng phòng chat) có tối đa 1 dòng CHAT_MESSAGES PUSH đang chờ mỗi
+     * chuyến: đã có thì cộng dồn ("và N tin khác"), chưa có thì tạo với send_after = max(now, lần gửi trước + 30 giây).
+     * Tin đầu tiên đi ngay, các tin sau trong 30 giây gộp lại thành 1 thông báo.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onChatMessagePosted(ChatMessagePosted event) {
+        safely("ChatMessagePosted", () -> {
+            Snapshot s = audience.load(event.tripId(), true, List.of(event.senderId()));
+            String key = "CHAT:" + event.tripId();
+            Instant now = clock.instant();
+            for (long recipient : s.memberIds()) {
+                if (recipient == event.senderId() || event.activeUserIds().contains(recipient)
+                        || !s.canReceive(recipient, NotificationType.CHAT_MESSAGES, NotificationMedium.PUSH)) {
+                    continue;
+                }
+                Optional<PendingPayload> pending = outbox.findPendingPayload(key, recipient, NotificationMedium.PUSH);
+                if (pending.isPresent()) {
+                    int count = Math.max(1, pending.get().payload().path("count").asInt(1)) + 1;
+                    outbox.updatePayload(pending.get().id(), chatPayload(s, event, count));
+                    continue;
+                }
+                Instant last = outbox.lastDispatchedAt(key, recipient, NotificationMedium.PUSH);
+                Instant sendAfter = last == null || !last.plus(CHAT_COALESCE).isAfter(now) ? now
+                        : last.plus(CHAT_COALESCE);
+                outbox.enqueue(new NewNotification(recipient, event.tripId(), NotificationType.CHAT_MESSAGES,
+                        chatPayload(s, event, 1), null, key, sendAfter, NotificationMedium.PUSH,
+                        sendAfter.plus(CHAT_TTL)));
+            }
+        });
+    }
+
+    private static Map<String, Object> chatPayload(Snapshot s, ChatMessagePosted event, int count) {
+        Map<String, Object> payload = payload(s, "senderName", s.name(event.senderId()));
+        payload.put("preview", event.preview());
+        payload.put("imageCount", event.imageCount());
+        payload.put("messageId", event.messageId());
+        payload.put("count", count);
+        return payload;
     }
 
     // ---------------------------------------------------------------- helpers

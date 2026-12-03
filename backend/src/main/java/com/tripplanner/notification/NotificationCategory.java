@@ -4,5 +4,7 @@ package com.tripplanner.notification;
 public enum NotificationCategory {
     COUNTDOWN, MEMBER, EXPENSE,
     /** Nhắc chốt ngày cho chuyến chưa chốt (docs/sdd-pwa-push.md §3.2). */
-    PLANNING
+    PLANNING,
+    /** Tin nhắn chat (docs/sdd-pwa-push.md §5.9): chỉ đẩy lên điện thoại, không có email. */
+    CHAT
 }

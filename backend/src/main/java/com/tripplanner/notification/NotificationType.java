@@ -22,7 +22,9 @@ public enum NotificationType {
     EXPENSE_DELETED(NotificationCategory.EXPENSE),
     SETTLEMENT_PENDING(NotificationCategory.EXPENSE),
     SETTLEMENT_CONFIRMED(NotificationCategory.EXPENSE),
-    SETTLEMENT_REJECTED(NotificationCategory.EXPENSE);
+    SETTLEMENT_REJECTED(NotificationCategory.EXPENSE),
+    /** Tin chat mới, gộp theo chuyến (chỉ PUSH). */
+    CHAT_MESSAGES(NotificationCategory.CHAT);
 
     private final NotificationCategory category;
 

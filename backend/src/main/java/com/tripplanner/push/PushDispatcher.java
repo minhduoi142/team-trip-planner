@@ -52,6 +52,8 @@ public class PushDispatcher {
     private final Clock clock;
     private final boolean schedulerEnabled;
     private final int maxPerUserPerDay;
+    /** Tin chat gộp 30 giây/chuyến nên có thể nhiều: hạn mức riêng, không lấn hạn mức đếm ngược / chi tiêu. */
+    static final int CHAT_MAX_PER_DAY = 300;
 
     public PushDispatcher(JdbcTemplate jdbc, NamedParameterJdbcTemplate named, TransactionTemplate tx,
                           NotificationPreferences preferences, WebPushSender sender, VapidKeys keys,
@@ -176,8 +178,10 @@ public class PushDispatcher {
         if (row.type().respectsTripMute() && preferences.isTripMuted(row.tripId(), row.userId())) {
             return skip(row, "TRIP_MUTED");
         }
-        if (sentToday(row.userId(), now) >= maxPerUserPerDay) {
-            log.warn("User {} đã nhận {} thông báo đẩy hôm nay, bỏ phần vượt", row.userId(), maxPerUserPerDay);
+        boolean chat = row.type() == NotificationType.CHAT_MESSAGES;
+        int cap = chat ? CHAT_MAX_PER_DAY : maxPerUserPerDay;
+        if (sentToday(row.userId(), now, chat) >= cap) {
+            log.warn("User {} đã nhận {} thông báo đẩy {}hôm nay, bỏ phần vượt", row.userId(), cap, chat ? "chat " : "");
             return skip(row, "DAILY_CAP");
         }
         List<Device> devices = jdbc.query("""
@@ -191,7 +195,8 @@ public class PushDispatcher {
             return skip(row, "NO_DEVICE");
         }
 
-        PushContent content = PushPayloadBuilder.build(row.type(), row.tripId(), parse(row.payload()));
+        PushContent content = PushPayloadBuilder.build(row.type(), row.tripId(), parse(row.payload()),
+                prefs.isPushHideContent());
         byte[] payload = PushPayloadBuilder.json(objectMapper, row.userId(), content, now);
         boolean delivered = false;
         boolean retry = false;
@@ -269,14 +274,15 @@ public class PushDispatcher {
         return Outcome.RETRY;
     }
 
-    /** Số push đã gửi cho người này từ 00:00 hôm nay (giờ VN). */
-    private int sentToday(long userId, Instant now) {
+    /** Số push đã gửi cho người này từ 00:00 hôm nay (giờ VN); chat và các loại khác đếm riêng. */
+    private int sentToday(long userId, Instant now, boolean chat) {
         Instant startOfDay = LocalDate.ofInstant(now, clock.getZone()).atStartOfDay(clock.getZone()).toInstant();
         Integer count = jdbc.queryForObject("""
                         SELECT COUNT(*) FROM notifications
                         WHERE user_id = ? AND medium = 'PUSH' AND status = 'SENT' AND sent_at >= ?
+                          AND (type = 'CHAT_MESSAGES') = ?
                         """,
-                Integer.class, userId, Db.utc(startOfDay));
+                Integer.class, userId, Db.utc(startOfDay), chat);
         return count == null ? 0 : count;
     }
 

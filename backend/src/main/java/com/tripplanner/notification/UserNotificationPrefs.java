@@ -61,12 +61,20 @@ public class UserNotificationPrefs {
     @Column(name = "push_expense_enabled", nullable = false)
     private boolean pushExpenseEnabled;
 
+    /** Đẩy tin chat mới (docs/sdd-pwa-push.md §5.9). */
+    @Column(name = "push_chat_enabled", nullable = false)
+    private boolean pushChatEnabled;
+
+    /** Ẩn nội dung tin chat trên màn hình khoá: chỉ hiện "N tin nhắn mới". */
+    @Column(name = "push_hide_content", nullable = false)
+    private boolean pushHideContent;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
     public static UserNotificationPrefs defaults(Long userId, Instant now) {
         return new UserNotificationPrefs(userId, true, true, true, true, true, true, true, true, true, true, true,
-                now);
+                true, false, now);
     }
 
     /** Loại email này có bật không (chưa tính công tắc tổng {@link #isEmailEnabled()}). */
@@ -76,6 +84,7 @@ public class UserNotificationPrefs {
             case MEMBER -> memberEnabled;
             case EXPENSE -> expenseEnabled;
             case PLANNING -> planningEnabled;
+            case CHAT -> false;   // chat không có email
         };
     }
 
@@ -85,6 +94,9 @@ public class UserNotificationPrefs {
             case MEMBER -> memberEnabled = enabled;
             case EXPENSE -> expenseEnabled = enabled;
             case PLANNING -> planningEnabled = enabled;
+            case CHAT -> {
+                // chat không có email: không có gì để tắt
+            }
         }
     }
 
@@ -95,6 +107,7 @@ public class UserNotificationPrefs {
             case MEMBER -> pushMemberEnabled;
             case EXPENSE -> pushExpenseEnabled;
             case PLANNING -> pushPlanningEnabled;
+            case CHAT -> pushChatEnabled;
         };
     }
 

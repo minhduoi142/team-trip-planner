@@ -16,6 +16,8 @@ export interface NotificationPrefsRequest {
   pushPlanningEnabled?: boolean | null
   pushMemberEnabled?: boolean | null
   pushExpenseEnabled?: boolean | null
+  pushChatEnabled?: boolean | null
+  pushHideContent?: boolean | null
 }
 
 export interface NotificationSettingsResponse {
@@ -37,6 +39,8 @@ export interface NotificationSettingsResponse {
   pushPlanningEnabled: boolean
   pushMemberEnabled: boolean
   pushExpenseEnabled: boolean
+  pushChatEnabled: boolean
+  pushHideContent: boolean
 }
 
 export interface NotifyEmailRequest {
@@ -55,7 +59,7 @@ export interface UnsubscribeRequest {
   token: string
 }
 
-export type NotificationCategory = 'COUNTDOWN' | 'MEMBER' | 'EXPENSE' | 'PLANNING'
+export type NotificationCategory = 'COUNTDOWN' | 'MEMBER' | 'EXPENSE' | 'PLANNING' | 'CHAT'
 
 /** Tắt/bật mọi email của 1 chuyến (kể cả đếm ngược) */
 export interface TripMuteRequest {

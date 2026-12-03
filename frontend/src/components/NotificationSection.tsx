@@ -28,7 +28,8 @@ import type { NotificationPrefsRequest, NotificationSettingsResponse } from '@/t
 type PrefKey = keyof NotificationSettingsResponse
 
 /** Bảng tuỳ chọn: hàng = loại, cột = Email | Điện thoại (docs/sdd-pwa-push.md §7.3). */
-const CATEGORY_ROWS: { label: string; hint: string; email: PrefKey; push: PrefKey }[] = [
+/** {@code email} null = loại này không có email (chat chỉ đẩy lên điện thoại). */
+const CATEGORY_ROWS: { label: string; hint: string; email: PrefKey | null; push: PrefKey }[] = [
   {
     label: 'Đếm ngược ngày đi',
     hint: 'Bản tin mỗi sáng tới ngày khởi hành',
@@ -47,6 +48,12 @@ const CATEGORY_ROWS: { label: string; hint: string; email: PrefKey; push: PrefKe
     hint: 'Khoản chi và chuyển khoản liên quan đến bạn',
     email: 'expenseEnabled',
     push: 'pushExpenseEnabled',
+  },
+  {
+    label: 'Tin nhắn chat',
+    hint: 'Tin mới khi bạn không mở phòng chat, tối đa 1 thông báo mỗi 30 giây',
+    email: null,
+    push: 'pushChatEnabled',
   },
 ]
 
@@ -106,6 +113,8 @@ function SettingsBody({ settings }: { settings: NotificationSettingsResponse }) 
     pushPlanningEnabled: settings.pushPlanningEnabled,
     pushMemberEnabled: settings.pushMemberEnabled,
     pushExpenseEnabled: settings.pushExpenseEnabled,
+    pushChatEnabled: settings.pushChatEnabled,
+    pushHideContent: settings.pushHideContent,
   }
   const toggle = (key: PrefKey, value: boolean) =>
     updatePrefs.mutate({ ...prefs, [key]: value }, { onError: (e) => toast.error(getErrorMessage(e)) })
@@ -149,13 +158,19 @@ function SettingsBody({ settings }: { settings: NotificationSettingsResponse }) 
                 <span className="text-sm">{row.label}</span>
                 <span className="text-xs text-muted-foreground">{row.hint}</span>
               </span>
-              <Switch
-                aria-label={`Email: ${row.label}`}
-                checked={settings[row.email] === true}
-                disabled={!settings.emailEnabled}
-                onCheckedChange={(v) => toggle(row.email, v)}
-                className="justify-self-center"
-              />
+              {row.email ? (
+                <Switch
+                  aria-label={`Email: ${row.label}`}
+                  checked={settings[row.email] === true}
+                  disabled={!settings.emailEnabled}
+                  onCheckedChange={(v) => row.email && toggle(row.email, v)}
+                  className="justify-self-center"
+                />
+              ) : (
+                <span className="justify-self-center text-sm text-muted-foreground" aria-label="Không có email">
+                  –
+                </span>
+              )}
               <Switch
                 aria-label={`Điện thoại: ${row.label}`}
                 checked={settings[row.push] === true}
@@ -166,6 +181,21 @@ function SettingsBody({ settings }: { settings: NotificationSettingsResponse }) 
             </Fragment>
           ))}
         </div>
+      </div>
+
+      <div className="flex items-start justify-between gap-4 py-4">
+        <span className="grid gap-0.5">
+          <span className="text-sm font-semibold">Ẩn nội dung tin nhắn</span>
+          <span className="text-xs text-muted-foreground">
+            Thông báo chat chỉ hiện "3 tin nhắn mới", không hiện ai nói gì trên màn hình khoá.
+          </span>
+        </span>
+        <Switch
+          aria-label="Ẩn nội dung tin nhắn trên màn hình khoá"
+          checked={settings.pushHideContent}
+          disabled={!settings.pushEnabled || !settings.pushChatEnabled}
+          onCheckedChange={(v) => toggle('pushHideContent', v)}
+        />
       </div>
 
       <div className="grid gap-2 py-4">

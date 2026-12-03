@@ -13,6 +13,11 @@ const CLOSE_TOKEN_EXPIRED = 4001
 const CLOSE_REMOVED = 4003
 const CLOSE_LOGGED_OUT = 4004
 const TYPING_THROTTLE_MS = 2000
+/**
+ * Ẩn app/tab quá lâu thì đóng kết nối (docs/sdd-pwa-push.md §7.5): server chỉ bỏ qua thông báo đẩy cho người đang
+ * mở phòng chat, nên người đã chuyển sang app khác vẫn nhận được thông báo. Hiện lại thì nối lại và lấy bù tin.
+ */
+const HIDDEN_DISCONNECT_MS = 20_000
 /** Token còn ít hơn khoảng này thì làm mới trước khi kết nối. */
 const TOKEN_MIN_LIFE_MS = 30_000
 
@@ -103,8 +108,32 @@ export function useChatSocket(tripId: number, onEvent: (event: ChatEvent) => voi
     })
     clientRef.current = client
     client.activate()
+
+    let paused = false
+    let hiddenTimer: ReturnType<typeof setTimeout> | undefined
+    const onVisibility = () => {
+      if (stopped) return
+      if (document.visibilityState === 'hidden') {
+        hiddenTimer = setTimeout(() => {
+          if (stopped || document.visibilityState !== 'hidden') return
+          paused = true
+          void client.deactivate()
+        }, HIDDEN_DISCONNECT_MS)
+        return
+      }
+      clearTimeout(hiddenTimer)
+      if (paused) {
+        paused = false
+        // connectedOnce = true nên onConnect sẽ gọi onReconnect để lấy bù tin trong lúc ẩn
+        setStatus('connecting')
+        client.activate()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
       stopped = true
+      clearTimeout(hiddenTimer)
+      document.removeEventListener('visibilitychange', onVisibility)
       clientRef.current = null
       void client.deactivate()
     }

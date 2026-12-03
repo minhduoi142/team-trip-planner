@@ -30,4 +30,5 @@ export const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   MEMBER: 'thành viên vào/rời nhóm',
   EXPENSE: 'chi tiêu và chuyển khoản',
   PLANNING: 'nhắc chốt ngày',
+  CHAT: 'tin nhắn chat',
 }

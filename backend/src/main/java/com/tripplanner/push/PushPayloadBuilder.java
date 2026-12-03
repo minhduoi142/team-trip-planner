@@ -31,7 +31,15 @@ public final class PushPayloadBuilder {
     }
 
     public static PushContent build(NotificationType type, Long tripId, JsonNode p) {
+        return build(type, tripId, p, false);
+    }
+
+    /** @param hideContent người nhận chọn "ẩn nội dung tin nhắn": tin chat chỉ hiện số tin, không hiện ai nói gì */
+    public static PushContent build(NotificationType type, Long tripId, JsonNode p, boolean hideContent) {
         String tripTitle = text(p, "tripTitle", "Chuyến đi");
+        if (type == NotificationType.CHAT_MESSAGES) {
+            return chat(tripId, tripTitle, p, hideContent);
+        }
         if (type.isDaily()) {
             String tab = text(p, "pushTab", type == NotificationType.COUNTDOWN ? "itinerary" : "availability");
             return new PushContent(
@@ -54,6 +62,29 @@ public final class PushPayloadBuilder {
         String tag = (type.category() == NotificationCategory.EXPENSE ? "exp-" : "mem-") + (tripId == null ? 0 : tripId);
         return new PushContent(clip(tripTitle, MAX_TITLE), clip(body, MAX_BODY), url, tag, null,
                 (int) Duration.ofHours(24).toSeconds(), "normal");
+    }
+
+    /** "Mai: ok 22h nhé" / "Mai: [2 ảnh]" / "… · và 3 tin khác"; ẩn nội dung → "3 tin nhắn mới". */
+    static PushContent chat(Long tripId, String tripTitle, JsonNode p, boolean hideContent) {
+        int count = Math.max(1, p.path("count").asInt(1));
+        String body;
+        if (hideContent) {
+            body = count == 1 ? "Có tin nhắn mới" : count + " tin nhắn mới";
+        } else {
+            int images = p.path("imageCount").asInt(0);
+            String preview = text(p, "preview", "");
+            String what = preview.isEmpty() ? (images > 0 ? "[" + images + " ảnh]" : "đã gửi một tin")
+                    : (images > 0 ? "[" + images + " ảnh] " + preview : preview);
+            String more = count > 1 ? " · và " + (count - 1) + " tin khác" : "";
+            String head = text(p, "senderName", "Ai đó") + ": ";
+            // Cắt phần nội dung trước để luôn giữ được "và N tin khác"
+            body = head + clip(what, Math.max(10, MAX_BODY - head.length() - more.length())) + more;
+        }
+        return new PushContent("💬 " + clip(tripTitle, MAX_TITLE - 2), clip(body, MAX_BODY),
+                tripId == null ? "/trips" : "/trips/" + tripId + "?tab=chat",
+                "chat-" + (tripId == null ? 0 : tripId),
+                tripId == null ? null : "c" + tripId,
+                (int) Duration.ofHours(1).toSeconds(), "normal");
     }
 
     /** JSON giải mã trong service worker. {@code uid} để SW kiểm máy đang đăng nhập đúng người (§6.3). */
