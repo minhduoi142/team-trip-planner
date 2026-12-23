@@ -79,4 +79,32 @@ class BalanceCalculatorTest {
                 Map.of(1L, 50_000L, 2L, 50_000L), List.of(new Transfer(2L, 1L, 80_000L)));
         assertThat(r.suggestions()).containsExactly(new Transfer(1L, 2L, 30_000L));
     }
+
+    /** Dò ngẫu nhiên (seed cố định): tổng luôn 0, gợi ý trả hết nợ, tối đa N−1 lần chuyển. */
+    @Test
+    void randomLedgersAlwaysBalance() {
+        java.util.Random random = new java.util.Random(42);
+        for (int round = 0; round < 2_000; round++) {
+            int n = 2 + random.nextInt(14);
+            List<Long> ids = java.util.stream.LongStream.rangeClosed(1, n).boxed().toList();
+            Map<Long, Long> paid = new HashMap<>();
+            Map<Long, Long> share = new HashMap<>();
+            for (int i = 0; i < 12; i++) {
+                long amount = 1 + random.nextInt(9_999_999);
+                Long payer = ids.get(random.nextInt(n));
+                List<Long> participants = new java.util.ArrayList<>(ids);
+                java.util.Collections.shuffle(participants, random);
+                participants = participants.subList(0, 1 + random.nextInt(n));
+                Map<Long, Long> split = ExpenseSplitter.splitEqually(amount, participants, payer);
+                assertThat(split.values().stream().mapToLong(Long::longValue).sum()).isEqualTo(amount);
+                paid.merge(payer, amount, Long::sum);
+                split.forEach((id, v) -> share.merge(id, v, Long::sum));
+            }
+            List<Transfer> confirmed = List.of(new Transfer(1L, 2L, 1 + random.nextInt(500_000)));
+            Result r = BalanceCalculator.calculate(ids, paid, share, confirmed);
+            assertThat(r.net().values().stream().mapToLong(Long::longValue).sum()).isZero();
+            assertThat(r.suggestions()).hasSizeLessThan(n);
+            assertSettlesEverything(r);
+        }
+    }
 }

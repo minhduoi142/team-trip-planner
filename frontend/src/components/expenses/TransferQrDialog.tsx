@@ -2,6 +2,7 @@ import { Check, Copy, Download } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { FormField } from '@/components/FormField'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -14,12 +15,13 @@ import {
 import { formatVnd } from '@/lib/tripContent'
 import { buildVietQrPayload, toTransferContent } from '@/lib/vietqr'
 import type { MemberBalanceResponse } from '@/types/expense'
+import { MoneyInput } from './ExpenseFormDialog'
 
 export interface QrTransfer {
   amount: number
   to: MemberBalanceResponse
   fromName: string
-  /** Nộp quỹ chung cho thủ quỹ (docs/sdd-trip-fund.md) */
+  /** Nộp quỹ chung cho thủ quỹ (docs/sdd-trip-fund.md): số tiền sửa được để nộp từng phần */
   fund?: boolean
 }
 
@@ -28,7 +30,7 @@ interface TransferQrDialogProps {
   tripTitle: string
   pending: boolean
   onOpenChange: (open: boolean) => void
-  onMarkSent: () => void
+  onMarkSent: (amount: number) => void
 }
 
 /** QR VietQR tạo NGAY TRÊN TRÌNH DUYỆT (không gửi STK ra dịch vụ ngoài). */
@@ -51,17 +53,20 @@ function QrContent({
   transfer: QrTransfer
   tripTitle: string
   pending: boolean
-  onMarkSent: () => void
+  onMarkSent: (amount: number) => void
 }) {
   const bank = transfer.to.bank
-  const content = toTransferContent(`${transfer.fund ? 'Quy ' : ''}${tripTitle} ${transfer.fromName}`)
+  const [amountText, setAmountText] = useState(String(transfer.amount))
+  const amount = transfer.fund ? Number(amountText || 0) : transfer.amount
+  // Tên người chuyển đứng trước: nội dung chỉ 25 ký tự, tên chuyến dài sẽ cắt mất tên
+  const content = toTransferContent(`${transfer.fund ? 'Quy ' : ''}${transfer.fromName} ${tripTitle}`)
   const [qr, setQr] = useState<string | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!bank) return
+    if (!bank || amount <= 0) return
     let cancelled = false
-    const payload = buildVietQrPayload({ bin: bank.bin, accountNo: bank.accountNo, amount: transfer.amount, content })
+    const payload = buildVietQrPayload({ bin: bank.bin, accountNo: bank.accountNo, amount, content })
     QRCode.toDataURL(payload, { errorCorrectionLevel: 'M', margin: 1, width: 320 })
       .then((url) => {
         if (!cancelled) setQr(url)
@@ -70,7 +75,7 @@ function QrContent({
     return () => {
       cancelled = true
     }
-  }, [bank, transfer.amount, content])
+  }, [bank, amount, content])
 
   const copy = async (key: string, text: string) => {
     try {
@@ -120,17 +125,30 @@ function QrContent({
         </DialogDescription>
       </DialogHeader>
 
+      {transfer.fund && (
+        <FormField id="qr-amount" label="Số tiền nộp (₫)">
+          <MoneyInput
+            id="qr-amount"
+            className="text-lg font-bold tabular-nums"
+            value={amountText}
+            onValueChange={setAmountText}
+          />
+        </FormField>
+      )}
+
       {bank ? (
         <>
           <div className="mx-auto grid justify-items-center gap-2">
             <div className="flex size-64 items-center justify-center rounded-item border border-border bg-white p-3 sm:size-72">
-              {qr ? (
+              {qr && amount > 0 ? (
                 <img src={qr} alt="Mã VietQR chuyển khoản" className="size-full" />
               ) : (
-                <p className="text-sm font-medium text-muted-foreground">Đang tạo mã…</p>
+                <p className="text-sm font-medium text-muted-foreground">
+                  {amount > 0 ? 'Đang tạo mã…' : 'Nhập số tiền để tạo mã'}
+                </p>
               )}
             </div>
-            <Button variant="outline" size="sm" disabled={!qr} onClick={saveQr}>
+            <Button variant="outline" size="sm" disabled={!qr || amount <= 0} onClick={saveQr}>
               <Download />
               Lưu ảnh QR
             </Button>
@@ -140,9 +158,9 @@ function QrContent({
             <dt className="text-muted-foreground">Số tiền</dt>
             <dd className="flex min-w-0 items-center justify-between gap-1.5">
               <span className="text-lg font-bold whitespace-nowrap text-foreground tabular-nums">
-                {formatVnd(transfer.amount)}
+                {formatVnd(amount)}
               </span>
-              {copyButton('amount', String(transfer.amount), 'Copy số tiền')}
+              {copyButton('amount', String(amount), 'Copy số tiền')}
             </dd>
             <dt className="text-muted-foreground">Ngân hàng</dt>
             <dd className="py-2 font-semibold text-foreground">{bank.shortName}</dd>
@@ -168,8 +186,8 @@ function QrContent({
       )}
 
       <DialogFooter>
-        <Button className="h-11 w-full text-base" onClick={onMarkSent} disabled={pending}>
-          {pending ? 'Đang ghi nhận…' : `Tôi đã chuyển ${formatVnd(transfer.amount)}`}
+        <Button className="h-11 w-full text-base" onClick={() => onMarkSent(amount)} disabled={pending || amount <= 0}>
+          {pending ? 'Đang ghi nhận…' : `Tôi đã chuyển ${formatVnd(amount)}`}
         </Button>
       </DialogFooter>
     </div>

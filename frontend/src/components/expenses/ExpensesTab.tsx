@@ -72,7 +72,7 @@ interface ExpensesTabProps {
 /** Thao tác chuyển tiền cần hỏi lại trước khi gửi (P3-CP-09, P3-CP-10). */
 type SettleAction =
   | { kind: 'confirm' | 'reject' | 'cancel' | 'deleteConfirmed'; settlement: SettlementResponse }
-  | { kind: 'received'; fromUserId: number; amount: number }
+  | { kind: 'received'; fromUserId: number; amount: number; fund?: boolean }
 
 export function ExpensesTab({ tripId, tripTitle, myUserId, isOwner, members }: ExpensesTabProps) {
   const summary = useExpenses(tripId)
@@ -166,7 +166,12 @@ export function ExpensesTab({ tripId, tripTitle, myUserId, isOwner, members }: E
     switch (action.kind) {
       case 'received':
         createSettlement.mutate(
-          { fromUserId: action.fromUserId, toUserId: myUserId, amount: action.amount, kind: 'DEBT' },
+          {
+            fromUserId: action.fromUserId,
+            toUserId: myUserId,
+            amount: action.amount,
+            kind: action.fund ? 'FUND' : 'DEBT',
+          },
           {
             onSuccess: () => {
               setAction(null)
@@ -188,7 +193,7 @@ export function ExpensesTab({ tripId, tripTitle, myUserId, isOwner, members }: E
     if (a.kind === 'received') {
       return {
         title: 'Xác nhận đã nhận tiền?',
-        description: `Ghi nhận bạn đã nhận ${formatVnd(a.amount)} từ ${nameOf(a.fromUserId)} (vd tiền mặt). Số dư được tính lại ngay.`,
+        description: `Ghi nhận bạn đã nhận ${formatVnd(a.amount)} ${a.fund ? 'tiền quỹ ' : ''}từ ${nameOf(a.fromUserId)} (vd tiền mặt). ${a.fund ? 'Quỹ' : 'Số dư'} được tính lại ngay.`,
         label: 'Đã nhận',
         destructive: false,
       }
@@ -245,7 +250,7 @@ export function ExpensesTab({ tripId, tripTitle, myUserId, isOwner, members }: E
         tripTitle={tripTitle}
         pending={createSettlement.isPending}
         onOpenChange={(open) => !open && setQr(null)}
-        onMarkSent={() => qr && markSent(qr.to.userId, qr.amount, qr.fund ? 'FUND' : 'DEBT', () => setQr(null))}
+        onMarkSent={(amount) => qr && markSent(qr.to.userId, amount, qr.fund ? 'FUND' : 'DEBT', () => setQr(null))}
       />
       <FundDialog
         open={fundOpen}
@@ -306,6 +311,7 @@ export function ExpensesTab({ tripId, tripTitle, myUserId, isOwner, members }: E
         const to = data.fund ? byId.get(data.fund.treasurerId) : undefined
         if (to) setQr({ amount, to, fromName: me?.displayName ?? '', fund: true })
       }}
+      onReceived={(fromUserId, amount) => setAction({ kind: 'received', fromUserId, amount, fund: true })}
       onManage={() => setFundOpen(true)}
       onOpenBankProfile={openBankProfile}
     />

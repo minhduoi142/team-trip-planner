@@ -160,7 +160,7 @@ public class ExpenseService {
     private void publish(Long tripId, Expense expense, Long actorId, Kind kind, Map<Long, Long> oldShares,
                          Map<Long, Long> newShares) {
         events.publishEvent(new ExpenseChanged(tripId, expense.getId(), actorId, kind, expense.getTitle(),
-                expense.getAmount(), expense.getPaidBy().getId(), oldShares, newShares));
+                expense.getAmount(), expense.getPaidBy().getId(), expense.isFromFund(), oldShares, newShares));
     }
 
     private void saveShares(Long expenseId, Map<Long, Long> shares) {

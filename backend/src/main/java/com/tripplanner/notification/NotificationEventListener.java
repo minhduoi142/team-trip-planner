@@ -113,6 +113,7 @@ public class NotificationEventListener {
                 payload.put("expenseTitle", event.title());
                 payload.put("amount", event.amount());
                 payload.put("paidByName", s.name(event.paidById()));
+                payload.put("fromFund", event.fromFund());
                 payload.put("yourShare", newShare);
                 // Email và thông báo điện thoại gộp/huỷ độc lập: mỗi đường gửi có dòng PENDING riêng
                 for (NotificationMedium medium : NotificationMedium.values()) {

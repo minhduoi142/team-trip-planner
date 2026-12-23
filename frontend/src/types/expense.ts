@@ -82,6 +82,8 @@ export interface FundResponse {
   canManage: boolean
   /** Thủ quỹ hoặc OWNER: ghi được "Chi từ quỹ" */
   canSpend: boolean
+  /** Chuyến đã kết thúc: tiền quỹ đã gộp vào số dư và gợi ý chuyển tiền. Trước đó quỹ tách riêng */
+  settled: boolean
 }
 
 /** com.tripplanner.expense.dto.ExpenseDtos.ShareResponse */
@@ -112,7 +114,9 @@ export interface MemberBalanceResponse {
   userId: number
   displayName: string
   avatarUrl: string | null
+  /** Tiền túi đã trả, không gồm khoản chi từ quỹ */
   paid: number
+  /** Tổng phần phải chịu, gồm cả khoản chi từ quỹ */
   share: number
   net: number
   bank: BankAccountResponse | null

@@ -15,6 +15,9 @@ import com.tripplanner.expense.dto.ExpenseDtos.TransferResponse;
 import com.tripplanner.trip.TripMember;
 import com.tripplanner.trip.TripMemberRepository;
 import com.tripplanner.trip.TripRole;
+import com.tripplanner.trip.TripStatus;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -25,7 +28,13 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** Dựng ExpenseSummaryResponse (4 query: members, expenses, shares, settlements — không N+1). */
+/**
+ * Dựng ExpenseSummaryResponse (5 query: members, expenses, shares, settlements, quỹ — không N+1).
+ *
+ * <p>Quỹ chung và nợ riêng là hai túi tiền (docs/sdd-trip-fund.md 1.2). Chuyến chưa kết thúc: tiền góp quỹ và khoản
+ * chi từ quỹ KHÔNG vào số dư / gợi ý chuyển tiền, chỉ hiện ở thẻ quỹ. Chuyến đã kết thúc: gộp cả hai để gợi ý tự ra
+ * ai được hoàn tiền thừa, ai góp thêm.
+ */
 @Component
 @RequiredArgsConstructor
 class ExpenseSummaryBuilder {
@@ -35,6 +44,7 @@ class ExpenseSummaryBuilder {
     private final ExpenseShareRepository shareRepository;
     private final SettlementRepository settlementRepository;
     private final TripFundRepository fundRepository;
+    private final Clock clock;
 
     ExpenseSummaryResponse build(Long tripId, TripMember me) {
         Long myId = me.getId().getUserId();
@@ -47,20 +57,34 @@ class ExpenseSummaryBuilder {
                         .collect(Collectors.groupingBy(s -> s.getId().getExpenseId()));
         List<Settlement> settlements = settlementRepository.findAllByTripId(tripId);
 
-        Map<Long, Long> paid = new HashMap<>();
+        TripFund fund = fundRepository.findWithTreasurer(tripId).orElse(null);
+        boolean fundSettled = me.getTrip().statusOn(LocalDate.now(clock)) == TripStatus.COMPLETED;
+        boolean fundApart = fund != null && !fundSettled;
+
+        Map<Long, Long> paid = new HashMap<>();       // tính số dư
         Map<Long, Long> share = new HashMap<>();
+        Map<Long, Long> ownPaid = new HashMap<>();    // hiển thị: tiền túi (không gồm tiền quỹ thủ quỹ chi hộ)
+        Map<Long, Long> totalShare = new HashMap<>();
         Map<ExpenseEnums.Category, Long> byCategory = new EnumMap<>(ExpenseEnums.Category.class);
         long total = 0;
         for (Expense e : expenses) {
             total += e.getAmount();
-            paid.merge(e.getPaidBy().getId(), e.getAmount(), Long::sum);
             byCategory.merge(e.getCategory(), e.getAmount(), Long::sum);
-            sharesByExpense.getOrDefault(e.getId(), List.of())
-                    .forEach(s -> share.merge(s.getId().getUserId(), s.getAmount(), Long::sum));
+            List<ExpenseShare> expenseShares = sharesByExpense.getOrDefault(e.getId(), List.of());
+            expenseShares.forEach(s -> totalShare.merge(s.getId().getUserId(), s.getAmount(), Long::sum));
+            if (!e.isFromFund()) {
+                ownPaid.merge(e.getPaidBy().getId(), e.getAmount(), Long::sum);
+            }
+            if (fundApart && e.isFromFund()) {
+                continue;
+            }
+            paid.merge(e.getPaidBy().getId(), e.getAmount(), Long::sum);
+            expenseShares.forEach(s -> share.merge(s.getId().getUserId(), s.getAmount(), Long::sum));
         }
-        Map<String, Long> pendingByPair = pendingByPair(settlements);
+        Map<String, Long> pendingByPair = pendingByPair(settlements, !fundApart);
         List<BalanceCalculator.Transfer> confirmed = settlements.stream()
                 .filter(s -> s.getStatus() == SettlementStatus.CONFIRMED)
+                .filter(s -> !fundApart || s.getKind() != SettlementKind.FUND)
                 .map(s -> new BalanceCalculator.Transfer(s.getFromUser().getId(), s.getToUser().getId(), s.getAmount()))
                 .toList();
         BalanceCalculator.Result balance = BalanceCalculator.calculate(
@@ -70,7 +94,7 @@ class ExpenseSummaryBuilder {
                 .map(m -> {
                     Long id = m.getUser().getId();
                     return new MemberBalanceResponse(id, m.getUser().getDisplayName(), m.getUser().getAvatarUrl(),
-                            paid.getOrDefault(id, 0L), share.getOrDefault(id, 0L),
+                            ownPaid.getOrDefault(id, 0L), totalShare.getOrDefault(id, 0L),
                             balance.net().getOrDefault(id, 0L), BankAccountResponse.of(m.getUser()));
                 })
                 .toList();
@@ -105,9 +129,8 @@ class ExpenseSummaryBuilder {
                                 s.getAmount(), s.getStatus(), s.getCreatedAt(), s.getConfirmedAt(), s.getKind()))
                         .toList(),
                 expenseRows,
-                fundRepository.findWithTreasurer(tripId)
-                        .map(f -> fund(f, members, expenses, settlements, myId, isOwner))
-                        .orElse(null));
+                fund == null ? null
+                        : fund(fund, members, expenses, settlements, myId, isOwner, fundSettled));
     }
 
     /**
@@ -115,7 +138,7 @@ class ExpenseSummaryBuilder {
      * số dư = đã thu (gồm phần thủ quỹ) − đã chi từ quỹ. Không lưu gì.
      */
     static FundResponse fund(TripFund fund, List<TripMember> members, List<Expense> expenses,
-                             List<Settlement> settlements, Long myId, boolean isOwner) {
+                             List<Settlement> settlements, Long myId, boolean isOwner, boolean settled) {
         Long treasurerId = fund.getTreasurer().getId();
         long target = fund.getPerPersonTarget();
         Map<Long, Long> confirmedBy = new HashMap<>();
@@ -144,15 +167,17 @@ class ExpenseSummaryBuilder {
         }
         boolean inUse = !confirmedBy.isEmpty() || !pendingBy.isEmpty() || spent > 0;
         return new FundResponse(treasurerId, target, fund.getNote(), totalContributed, totalPending, spent,
-                totalContributed - spent, rows, inUse, isOwner, isOwner || treasurerId.equals(myId));
+                totalContributed - spent, rows, inUse, isOwner, isOwner || treasurerId.equals(myId), settled);
     }
 
-    /** Tổng tiền các lần chuyển còn PENDING theo cặp (người chuyển, người nhận). */
-    static Map<String, Long> pendingByPair(List<Settlement> settlements) {
+    /**
+     * Tổng tiền các lần chuyển còn PENDING theo cặp (người chuyển, người nhận). Nộp quỹ đang chờ chỉ được tính khi quỹ
+     * đã gộp vào số dư ({@code includeFund}); trước đó nó không phải "đang trả nợ".
+     */
+    static Map<String, Long> pendingByPair(List<Settlement> settlements, boolean includeFund) {
         Map<String, Long> result = new HashMap<>();
         for (Settlement s : settlements) {
-            // Nộp quỹ đang chờ không phải "đang trả nợ" theo gợi ý
-            if (s.getStatus() == SettlementStatus.PENDING && s.getKind() == SettlementKind.DEBT) {
+            if (s.getStatus() == SettlementStatus.PENDING && (includeFund || s.getKind() == SettlementKind.DEBT)) {
                 result.merge(pairKey(s.getFromUser().getId(), s.getToUser().getId()), s.getAmount(), Long::sum);
             }
         }
@@ -163,10 +188,13 @@ class ExpenseSummaryBuilder {
         return fromUserId + ">" + toUserId;
     }
 
-    /** Sửa/xóa khoản chi: người tạo, người trả hoặc Trưởng nhóm (OWNER). EDITOR thường không sửa được khoản người khác. */
+    /**
+     * Sửa/xóa khoản chi: người tạo, người trả hoặc Trưởng nhóm (OWNER). EDITOR thường không sửa được khoản người khác.
+     * Khoản chi từ quỹ: chỉ thủ quỹ (= người trả) hoặc OWNER, người tạo không còn hai vai đó thì thôi.
+     */
     static boolean canEdit(Expense e, Long userId, boolean isOwner) {
         return isOwner
                 || e.getPaidBy().getId().equals(userId)
-                || (e.getCreatedBy() != null && e.getCreatedBy().getId().equals(userId));
+                || (!e.isFromFund() && e.getCreatedBy() != null && e.getCreatedBy().getId().equals(userId));
     }
 }

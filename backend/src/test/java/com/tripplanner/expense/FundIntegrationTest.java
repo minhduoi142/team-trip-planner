@@ -185,6 +185,14 @@ class FundIntegrationTest extends IntegrationTest {
         assertThat(fund.get("totalSpent").asLong()).isEqualTo(4_500_000);
         assertThat(fund.get("balance").asLong()).isEqualTo(1_500_000);
 
+        // Chuyến chưa kết thúc: tiền thừa vẫn nằm trong quỹ, chưa ai phải trả ai
+        assertThat(net(summary, mai)).isZero();
+        assertThat(summary.get("transfers")).isEmpty();
+        assertThat(fund.get("settled").asBoolean()).isFalse();
+
+        endTrip();
+        summary = summary(maiToken);
+        assertThat(summary.get("fund").get("settled").asBoolean()).isTrue();
         // Số dư tự đúng: Mai trả lại mỗi người 500k, không còn gợi ý nào khác
         assertThat(net(summary, linh)).isEqualTo(500_000);
         assertThat(net(summary, ngoc)).isEqualTo(500_000);
@@ -265,5 +273,99 @@ class FundIntegrationTest extends IntegrationTest {
         debt.put("amount", 100_000);
         summary = send(post("/api/v1/trips/" + tripId + "/settlements"), ngocToken, debt, 201);
         assertThat(summary.get("transfers").get(0).get("pendingAmount").asLong()).isEqualTo(100_000);
+    }
+
+    // ------------------------------------------------ quỹ và nợ riêng là hai túi tiền khác nhau
+
+    /** Chuyến đã kết thúc hôm qua (kỳ quyết toán quỹ). */
+    private void endTrip() {
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        jdbc.update("UPDATE trips SET start_date = ?, end_date = ? WHERE id = ?",
+                today.minusDays(3), today.minusDays(1), tripId);
+    }
+
+    private JsonNode summary(String token) throws Exception {
+        return send(get("/api/v1/trips/" + tripId + "/expenses"), token, null, 200);
+    }
+
+    private static long paid(JsonNode summary, long userId) {
+        for (JsonNode m : summary.get("members")) {
+            if (m.get("userId").asLong() == userId) {
+                return m.get("paid").asLong();
+            }
+        }
+        throw new AssertionError("không có " + userId);
+    }
+
+    @Test
+    void contributionIsNotADebtOfTheTreasurerDuringTheTrip() throws Exception {
+        enableFund(mai, TARGET, linhToken, 200);
+        contribute(maiToken, linh, mai, TARGET, "FUND", 201);
+        JsonNode summary = contribute(maiToken, ngoc, mai, TARGET, "FUND", 201);
+
+        // Vừa góp xong, chưa chi gì: thủ quỹ không nợ ai, không ai "được nhận lại"
+        assertThat(net(summary, mai)).isZero();
+        assertThat(net(summary, linh)).isZero();
+        assertThat(net(summary, ngoc)).isZero();
+        assertThat(summary.get("transfers")).isEmpty();
+        assertThat(summary.get("fund").get("balance").asLong()).isEqualTo(3 * TARGET);
+    }
+
+    @Test
+    void unpaidMemberIsAskedOnlyOnceDuringTheTrip() throws Exception {
+        enableFund(mai, TARGET, linhToken, 200);
+        contribute(maiToken, linh, mai, TARGET, "FUND", 201);
+        JsonNode summary = send(post("/api/v1/trips/" + tripId + "/expenses"), maiToken,
+                expense("Homestay", 4_500_000, mai, List.of(linh, mai, ngoc), true), 201);
+
+        // Ngọc chưa nộp quỹ: chỉ thấy "còn thiếu 2tr", không bị đòi thêm 1,5tr ở gợi ý chuyển tiền
+        assertThat(fundMember(summary, ngoc).get("remaining").asLong()).isEqualTo(TARGET);
+        assertThat(summary.get("transfers")).isEmpty();
+        // Tiền quỹ không phải tiền túi thủ quỹ đã trả
+        assertThat(paid(summary, mai)).isZero();
+    }
+
+    @Test
+    void ordinaryDebtIsNotHiddenByContributions() throws Exception {
+        enableFund(mai, TARGET, linhToken, 200);
+        contribute(maiToken, linh, mai, TARGET, "FUND", 201);
+        JsonNode summary = send(post("/api/v1/trips/" + tripId + "/expenses"), maiToken,
+                expense("Cafe", 200_000, mai, List.of(linh, mai), null), 201);
+        assertThat(net(summary, linh)).isEqualTo(-100_000);
+        assertThat(summary.get("transfers")).hasSize(1);
+        assertThat(summary.get("transfers").get(0).get("fromUserId").asLong()).isEqualTo(linh);
+        assertThat(summary.get("transfers").get(0).get("amount").asLong()).isEqualTo(100_000);
+    }
+
+    @Test
+    void pendingContributionCountsOnceTheFundIsSettled() throws Exception {
+        enableFund(mai, TARGET, linhToken, 200);
+        contribute(ngocToken, ngoc, mai, TARGET, "FUND", 201);   // PENDING
+        send(post("/api/v1/trips/" + tripId + "/expenses"), maiToken,
+                expense("Homestay", 3_000_000, mai, List.of(linh, mai, ngoc), true), 201);
+        endTrip();
+        JsonNode summary = summary(ngocToken);
+        for (JsonNode t : summary.get("transfers")) {
+            if (t.get("fromUserId").asLong() == ngoc) {
+                assertThat(t.get("amount").asLong()).isEqualTo(1_000_000);
+                assertThat(t.get("pendingAmount").asLong()).isEqualTo(1_000_000);   // không mời trả lần nữa
+                return;
+            }
+        }
+        throw new AssertionError("thiếu gợi ý của Ngọc");
+    }
+
+    @Test
+    void formerOwnerCannotTouchFundExpense() throws Exception {
+        enableFund(mai, TARGET, linhToken, 200);
+        JsonNode summary = send(post("/api/v1/trips/" + tripId + "/expenses"), linhToken,
+                expense("Taxi", 300_000, linh, List.of(linh, mai), true), 201);
+        long id = summary.get("expenses").get(0).get("id").asLong();
+        send(post("/api/v1/trips/" + tripId + "/transfer-ownership"), linhToken, Map.of("userId", ngoc), 204);
+
+        assertThat(summary(linhToken).get("expenses").get(0).get("canEdit").asBoolean()).isFalse();
+        send(delete("/api/v1/expenses/" + id), linhToken, null, 403);
+        send(put("/api/v1/expenses/" + id), linhToken, expense("Taxi", 300_000, mai, List.of(linh), null), 403);
+        send(delete("/api/v1/expenses/" + id), maiToken, null, 200);   // thủ quỹ vẫn được
     }
 }

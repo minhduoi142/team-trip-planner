@@ -60,7 +60,8 @@ public final class DigestItemFormatter {
     }
 
     private static String expenseDetail(JsonNode p) {
-        String base = "Tổng " + FMT.money(p.path("amount").asLong()) + " · " + text(p, "paidByName") + " trả";
+        String base = "Tổng " + FMT.money(p.path("amount").asLong()) + " · "
+                + (p.path("fromFund").asBoolean(false) ? "chi từ quỹ chung" : text(p, "paidByName") + " trả");
         long share = p.path("yourShare").asLong();
         return share > 0 ? base + " · Phần của bạn " + FMT.money(share) : base + " · Bạn không còn trong khoản này";
     }

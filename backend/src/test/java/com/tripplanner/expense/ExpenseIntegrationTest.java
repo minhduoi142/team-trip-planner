@@ -80,6 +80,27 @@ class ExpenseIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void hostileOrTinyAmountsNeverBreakTheLedger() throws Exception {
+        String url = "/api/v1/trips/" + tripId + "/expenses";
+        // Hai phần Long.MAX tràn số thành −2: tổng "khớp" 1.000đ nhưng số dư hỏng
+        Map<String, Object> overflow = base("Tràn số", 1_000, linh);
+        overflow.put("splitMode", "CUSTOM");
+        overflow.put("shares", List.of(Map.of("userId", linh, "amount", Long.MAX_VALUE),
+                Map.of("userId", mai, "amount", Long.MAX_VALUE), Map.of("userId", ngoc, "amount", 1_002)));
+        send(post(url), linhToken, overflow, 400);
+
+        Map<String, Object> nullShare = base("Null", 1_000, linh);
+        nullShare.put("splitMode", "CUSTOM");
+        nullShare.put("shares", java.util.Collections.singletonList(null));
+        send(post(url), linhToken, nullShare, 400);
+
+        // 1đ chia 3: người trả chịu 1đ, hai người kia 0đ
+        JsonNode summary = send(post(url), linhToken, equal("1 đồng", 1, linh, List.of(linh, mai, ngoc)), 201);
+        assertThat(member(summary, linh).get("net").asLong()).isZero();
+        assertThat(summary.get("transfers")).isEmpty();
+    }
+
+    @Test
     void permissionsAndMembership() throws Exception {
         // Mọi thành viên ghi khoản mình trả được; ghi hộ người khác chỉ OWNER
         JsonNode cafe = send(post("/api/v1/trips/" + tripId + "/expenses"), ngocToken,

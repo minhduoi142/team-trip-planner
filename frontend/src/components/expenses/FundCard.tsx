@@ -1,4 +1,4 @@
-import { ChevronDown, Clock, PiggyBank, QrCode, Settings2, TriangleAlert } from 'lucide-react'
+import { Check, ChevronDown, Clock, PiggyBank, QrCode, Settings2, TriangleAlert } from 'lucide-react'
 import { useId, useState } from 'react'
 import { UserAvatar } from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
@@ -18,21 +18,36 @@ interface FundCardProps {
   busy: boolean
   /** Mở QR nộp quỹ cho thủ quỹ với số tiền này */
   onContribute: (amount: number) => void
+  /** Thủ quỹ ghi nhận đã nhận tiền (vd tiền mặt) của người này */
+  onReceived: (fromUserId: number, amount: number) => void
   /** OWNER: mở form sửa quỹ */
   onManage: () => void
   onOpenBankProfile: () => void
 }
 
 /** Thẻ "Quỹ chung" đầu tab Chi tiêu (docs/sdd-trip-fund.md 4.1). */
-export function FundCard({ fund, byId, myUserId, busy, onContribute, onManage, onOpenBankProfile }: FundCardProps) {
+export function FundCard({
+  fund,
+  byId,
+  myUserId,
+  busy,
+  onContribute,
+  onReceived,
+  onManage,
+  onOpenBankProfile,
+}: FundCardProps) {
   const [open, setOpen] = useState(false)
   const listId = useId()
   const treasurer = byId.get(fund.treasurerId)
   const treasurerName = fund.treasurerId === myUserId ? 'Bạn' : (treasurer?.displayName ?? '?')
   const mine = fund.members.find((m) => m.userId === myUserId)
   const goal = fund.perPersonTarget * fund.members.length
-  const percent = goal === 0 ? 0 : Math.min(100, Math.round((fund.totalContributed / goal) * 100))
-  const low = fund.balance < 0 || (fund.totalContributed > 0 && fund.balance < fund.totalContributed * LOW_RATIO)
+  // Người nộp dư không bù cho người chưa nộp
+  const collected = fund.members.reduce((sum, m) => sum + Math.min(m.contributed, fund.perPersonTarget), 0)
+  const percent = goal === 0 ? 0 : Math.floor((collected / goal) * 100)
+  const low =
+    !fund.settled &&
+    (fund.balance < 0 || (fund.totalContributed > 0 && fund.balance < fund.totalContributed * LOW_RATIO))
   const paidUp = fund.members.filter((m) => m.remaining === 0 && m.pending === 0).length
 
   return (
@@ -46,11 +61,12 @@ export function FundCard({ fund, byId, myUserId, busy, onContribute, onManage, o
             </p>
             {fund.balance >= 0 ? (
               <p className="text-2xl font-bold text-foreground tabular-nums">
-                Còn <span className="whitespace-nowrap">{formatVnd(fund.balance)}</span>
+                {fund.settled ? 'Dư' : 'Còn'} <span className="whitespace-nowrap">{formatVnd(fund.balance)}</span>
               </p>
             ) : (
               <p className="text-xl font-bold text-money-out tabular-nums">
-                Thủ quỹ đang ứng <span className="whitespace-nowrap">{formatVnd(-fund.balance)}</span>
+                {fund.settled ? 'Quỹ thiếu' : 'Thủ quỹ đang ứng'}{' '}
+                <span className="whitespace-nowrap">{formatVnd(-fund.balance)}</span>
               </p>
             )}
             <p className="mt-1 text-sm text-muted-foreground">
@@ -88,8 +104,14 @@ export function FundCard({ fund, byId, myUserId, busy, onContribute, onManage, o
           </p>
         )}
 
-        {/* Phần của tôi */}
-        {mine && !mine.treasurer && (
+        <p className="text-xs text-muted-foreground">
+          {fund.settled
+            ? 'Chuyến đã kết thúc: tiền thừa hoặc thiếu của quỹ đã tính vào mục Thanh toán bên dưới.'
+            : 'Tiền quỹ tính riêng, không vào số dư bên dưới. Hết chuyến app tự tính ai được hoàn lại, ai góp thêm.'}
+        </p>
+
+        {/* Phần của tôi. Quyết toán rồi thì trả theo mục Thanh toán, không mời nộp thêm kẻo trả hai lần */}
+        {mine && !mine.treasurer && !fund.settled && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-item bg-muted/50 px-3 py-2.5">
             <p className="text-sm text-foreground">
               {mine.remaining > 0 ? (
@@ -105,15 +127,13 @@ export function FundCard({ fund, byId, myUserId, busy, onContribute, onManage, o
                 'Bạn đã nộp đủ'
               )}
             </p>
-            {mine.remaining > 0 &&
-              (treasurer?.bank ? (
-                <Button size="sm" disabled={busy} onClick={() => onContribute(mine.remaining)}>
-                  <QrCode />
-                  Nộp quỹ {formatVnd(mine.remaining)}
-                </Button>
-              ) : (
-                <span className="text-xs text-muted-foreground">Thủ quỹ chưa thêm tài khoản nhận tiền</span>
-              ))}
+            {/* Thủ quỹ chưa có tài khoản: vẫn mở được để báo đã đưa tiền mặt */}
+            {mine.remaining > 0 && (
+              <Button size="sm" disabled={busy} onClick={() => onContribute(mine.remaining)}>
+                <QrCode />
+                Nộp quỹ
+              </Button>
+            )}
           </div>
         )}
         {mine?.treasurer && !byId.get(myUserId)?.bank && (
@@ -171,6 +191,18 @@ export function FundCard({ fund, byId, myUserId, busy, onContribute, onManage, o
                     <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                       {formatVnd(m.contributed)} / {formatVnd(fund.perPersonTarget)}
                     </span>
+                  )}
+                  {mine?.treasurer && !fund.settled && m.remaining > 0 && m.pending === 0 && (
+                    <Button
+                      size="icon-sm"
+                      variant="outline"
+                      disabled={busy}
+                      aria-label={`Đã nhận ${formatVnd(m.remaining)} tiền quỹ từ ${name}`}
+                      title="Đã nhận tiền"
+                      onClick={() => onReceived(m.userId, m.remaining)}
+                    >
+                      <Check />
+                    </Button>
                   )}
                 </li>
               )

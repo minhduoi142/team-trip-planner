@@ -11,6 +11,8 @@ function useExpenseMutation<TVars>(tripId: number, fn: (vars: TVars) => Promise<
   const qc = useQueryClient()
   return useMutation({
     mutationFn: fn,
+    // Lần poll đang bay mang số cũ: hủy để không ghi đè kết quả vừa lưu
+    onMutate: () => qc.cancelQueries({ queryKey: tripKeys.expenses(tripId) }),
     onSuccess: (data) => qc.setQueryData(tripKeys.expenses(tripId), data),
   })
 }

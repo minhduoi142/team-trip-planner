@@ -24,7 +24,8 @@ public final class ExpenseDtos {
 
     public record ShareInput(
             @NotNull(message = "Thiếu người") Long userId,
-            @NotNull(message = "Thiếu số tiền") @Min(value = 0, message = "Số tiền không được âm") Long amount) {
+            @NotNull(message = "Thiếu số tiền") @Min(value = 0, message = "Số tiền không được âm")
+            @Max(value = 1_000_000_000L, message = "Số tiền tối đa 1 tỷ") Long amount) {
     }
 
     /**
@@ -51,7 +52,7 @@ public final class ExpenseDtos {
 
             List<Long> participantIds,
 
-            List<@Valid ShareInput> shares,
+            List<@NotNull(message = "Thiếu phần chia") @Valid ShareInput> shares,
 
             @Size(max = 500, message = "Ghi chú tối đa 500 ký tự") String note,
 
@@ -108,7 +109,8 @@ public final class ExpenseDtos {
     /**
      * Quỹ chung. {@code totalContributed} đã gồm phần của thủ quỹ; {@code balance} = đã thu − đã chi (âm: thủ quỹ đang
      * ứng tiền). {@code inUse}: đã có giao dịch quỹ → không đổi thủ quỹ / tắt quỹ được. {@code canManage}: OWNER;
-     * {@code canSpend}: thủ quỹ hoặc OWNER ghi được "Chi từ quỹ".
+     * {@code canSpend}: thủ quỹ hoặc OWNER ghi được "Chi từ quỹ". {@code settled}: chuyến đã kết thúc, tiền quỹ đã
+     * gộp vào số dư và gợi ý chuyển tiền (trước đó quỹ tách riêng).
      */
     public record FundResponse(
             Long treasurerId,
@@ -121,7 +123,8 @@ public final class ExpenseDtos {
             List<FundMemberResponse> members,
             boolean inUse,
             boolean canManage,
-            boolean canSpend) {
+            boolean canSpend,
+            boolean settled) {
     }
 
     public record ShareResponse(Long userId, long amount) {
@@ -143,7 +146,10 @@ public final class ExpenseDtos {
             boolean fromFund) {
     }
 
-    /** net > 0: được nhận lại; net < 0: còn phải trả. {@code bank} null nếu chưa khai báo. */
+    /**
+     * net > 0: được nhận lại; net < 0: còn phải trả. {@code paid}: tiền túi đã trả, không gồm khoản chi từ quỹ.
+     * {@code share}: tổng phần phải chịu, gồm cả khoản chi từ quỹ. {@code bank} null nếu chưa khai báo.
+     */
     public record MemberBalanceResponse(
             Long userId,
             String displayName,

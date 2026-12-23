@@ -7,7 +7,7 @@ import java.util.Map;
  * (userId → số tiền phần chia). Tên người tra ở listener lúc commit.
  */
 public record ExpenseChanged(long tripId, long expenseId, long actorId, Kind kind, String title, long amount,
-                             long paidById, Map<Long, Long> oldShares, Map<Long, Long> newShares) {
+                             long paidById, boolean fromFund, Map<Long, Long> oldShares, Map<Long, Long> newShares) {
 
     public enum Kind { CREATED, UPDATED, DELETED }
 
